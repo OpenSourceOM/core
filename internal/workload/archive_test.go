@@ -71,6 +71,32 @@ func TestWalkZipReadsMavenAndSkipsFileURLs(t *testing.T) {
 	}
 }
 
+func TestWalkZipSkipsDotDotEntries(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bundle.zip")
+	writeZip(t, path, map[string]string{
+		"../../var/lib/dpkg/status": "Package: stolen\nStatus: install ok installed\nVersion: 1\n\n",
+		"../package.json":           `{"name":"stolen","version":"1.0.0"}`,
+	})
+	_, err := WalkZip(path)
+	if err != ErrNoPackages {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestWalkLayerTarsOpaqueWhiteout(t *testing.T) {
+	first := tarLayer(t, map[string][]byte{
+		"app/node_modules/lodash/package.json": []byte(`{"name":"lodash","version":"4.17.21"}`),
+	})
+	second := tarLayer(t, map[string][]byte{
+		"app/.wh..wh..opq": {},
+	})
+	_, err := WalkLayerTars([]io.Reader{bytes.NewReader(first), bytes.NewReader(second)})
+	if err != ErrNoPackages {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestWalkLayerTarsEmpty(t *testing.T) {
 	_, err := WalkLayerTars([]io.Reader{bytes.NewReader(tarLayer(t, map[string][]byte{
 		"readme.txt": []byte("hello"),

@@ -44,6 +44,9 @@ func WalkZip(path string) ([]string, error) {
 		if file.UncompressedSize64 > maxBundleBytes && !isJar(file.Name) {
 			continue
 		}
+		if strings.Contains(file.Name, "..") {
+			continue
+		}
 		rc, err := file.Open()
 		if err != nil {
 			return nil, fmt.Errorf("read deployment package: %w", err)
@@ -79,6 +82,12 @@ func (t *layerTree) addTar(r io.Reader) error {
 		}
 		if err != nil {
 			return fmt.Errorf("read layer: %w", err)
+		}
+		if strings.Contains(hdr.Name, "..") && !strings.HasSuffix(hdr.Name, ".wh..wh..opq") {
+			continue
+		}
+		if strings.Contains(hdr.Linkname, "..") {
+			continue
 		}
 		switch hdr.Typeflag {
 		case tar.TypeReg, tar.TypeRegA:
@@ -218,11 +227,16 @@ func (t *layerTree) packages() ([]string, error) {
 	defer os.RemoveAll(root)
 
 	for rel, body := range t.files {
-		if !isPackageDB(rel) && !isOSRelease(rel) {
+		// safe is a fixed package-database path, never the archive entry name.
+		safe, ok := localPackageFile(rel)
+		if !ok || strings.Contains(safe, "..") {
 			continue
 		}
-		dest := filepath.Join(root, filepath.FromSlash(rel))
-		if !strings.HasPrefix(dest, root+string(os.PathSeparator)) && dest != root {
+		if !filepath.IsLocal(safe) {
+			continue
+		}
+		dest := filepath.Join(root, safe)
+		if !strings.HasPrefix(dest, root+string(os.PathSeparator)) {
 			continue
 		}
 		if err := os.MkdirAll(filepath.Dir(dest), 0o700); err != nil {
@@ -279,7 +293,26 @@ func isPackageDB(rel string) bool {
 }
 
 func isOSRelease(rel string) bool {
-	return rel == "etc/os-release" || rel == "usr/lib/os-release"
+	_, ok := localPackageFile(rel)
+	return ok && !isPackageDB(rel)
+}
+
+// localPackageFile returns a fixed relative path when rel is a package
+// database or os-release file. The result is one of those literals.
+func localPackageFile(rel string) (string, bool) {
+	for _, candidate := range packageDBPaths {
+		if rel == candidate {
+			return candidate, true
+		}
+	}
+	switch rel {
+	case "etc/os-release":
+		return "etc/os-release", true
+	case "usr/lib/os-release":
+		return "usr/lib/os-release", true
+	default:
+		return "", false
+	}
 }
 
 func isWhiteout(rel string) bool {
