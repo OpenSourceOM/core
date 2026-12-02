@@ -88,6 +88,75 @@ func TestReplaceInventoryDropsAbsentNodes(t *testing.T) {
 	requireEdge(t, ctx, store, "finding:cve-kept:"+kept, kept, graph.EdgeViolates, true)
 }
 
+func TestReplaceInventoryKeepsFunctionWorkloads(t *testing.T) {
+	ctx := context.Background()
+	store := openQueryFixture(t)
+
+	const (
+		account  = "111122223333"
+		function = "aws:111122223333:us-east-1:workload:function/payments"
+		kept     = "aws:111122223333:us-east-1:workload:i-web"
+		finding  = "finding:cve-fn:" + function
+	)
+	seed := graph.Batch{
+		Nodes: []graph.Node{
+			{
+				ID: function, Type: graph.NodeWorkload, Name: "payments", Provider: "aws",
+				Region: "us-east-1", AccountID: account,
+				Properties: map[string]any{
+					graph.PropWorkloadKind: graph.WorkloadKindFunction,
+					"packages":             []any{"pkg:npm/lodash@4.17.21"},
+				},
+			},
+			{ID: kept, Type: graph.NodeWorkload, Name: "web", Provider: "aws", Region: "us-east-1", AccountID: account},
+			findingNode("cve-fn", function, account, "cve"),
+		},
+	}
+	if err := store.UpsertBatch(ctx, seed); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	err := store.ReplaceInventory(ctx, []graph.Scope{{
+		AccountID: account,
+		Regions:   []string{"us-east-1", ""},
+	}}, graph.Batch{Nodes: []graph.Node{
+		{ID: kept, Type: graph.NodeWorkload, Name: "web", Provider: "aws", Region: "us-east-1", AccountID: account},
+	}})
+	if err != nil {
+		t.Fatalf("replace: %v", err)
+	}
+	requireNode(t, ctx, store, function, true)
+	requireNode(t, ctx, store, finding, true)
+	requireNode(t, ctx, store, kept, true)
+
+	gone := "aws:111122223333:us-east-1:workload:function/old"
+	if err := store.ReplaceFunctionWorkloads(ctx, account, "us-east-1", []graph.Node{{
+		ID: function, Type: graph.NodeWorkload, Name: "payments", Provider: "aws",
+		Region: "us-east-1", AccountID: account,
+		Properties: map[string]any{
+			graph.PropWorkloadKind: graph.WorkloadKindFunction,
+			"packages":             []string{"pkg:npm/lodash@4.17.21"},
+		},
+	}}); err != nil {
+		t.Fatalf("functions: %v", err)
+	}
+	if err := store.UpsertBatch(ctx, graph.Batch{Nodes: []graph.Node{{
+		ID: gone, Type: graph.NodeWorkload, Name: "old", Provider: "aws",
+		Region: "us-east-1", AccountID: account,
+		Properties: map[string]any{graph.PropWorkloadKind: graph.WorkloadKindFunction},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.ReplaceFunctionWorkloads(ctx, account, "us-east-1", []graph.Node{{
+		ID: function, Type: graph.NodeWorkload, Name: "payments", Provider: "aws",
+		Region: "us-east-1", AccountID: account,
+		Properties: map[string]any{graph.PropWorkloadKind: graph.WorkloadKindFunction},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	requireNode(t, ctx, store, function, true)
+	requireNode(t, ctx, store, gone, false)
+}
+
 func TestReplaceInventoryKeepsOtherNamespaces(t *testing.T) {
 	ctx := context.Background()
 	store := openQueryFixture(t)

@@ -684,6 +684,9 @@ func TestWorkloadNodeID(t *testing.T) {
 	if c.nodeID("workload", "i-1") != WorkloadNodeID("111122223333", "us-east-1", "i-1") {
 		t.Fatalf("id = %s", c.nodeID("workload", "i-1"))
 	}
+	if FunctionWorkloadNodeID("111122223333", "us-east-1", "pay") != "aws:111122223333:us-east-1:workload:function/pay" {
+		t.Fatalf("function id = %s", FunctionWorkloadNodeID("111122223333", "us-east-1", "pay"))
+	}
 }
 
 func testSecurityGroup(id string, open bool) ec2types.SecurityGroup {

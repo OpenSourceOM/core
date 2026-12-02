@@ -382,6 +382,11 @@ func WorkloadNodeID(subscriptionID, location, name string) string {
 	return fmt.Sprintf("azure:%s:%s:workload:%s", subscriptionID, location, name)
 }
 
+// FunctionWorkloadNodeID is the graph id om scan workload function azure stores.
+func FunctionWorkloadNodeID(subscriptionID, location, group, name string) string {
+	return fmt.Sprintf("azure:%s:%s:workload:function/%s/%s", subscriptionID, location, group, name)
+}
+
 func (c *Collector) nodeID(kind, resource string) string {
 	if kind == "workload" {
 		return WorkloadNodeID(c.SubscriptionID, c.Location, resource)

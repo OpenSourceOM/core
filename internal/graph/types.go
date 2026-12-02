@@ -31,6 +31,13 @@ const (
 // InternetNodeID is the stable id of the synthetic internet node.
 const InternetNodeID = collector.InternetNodeID
 
+const (
+	// PropWorkloadKind marks a workload an API inventory scan must leave in place.
+	PropWorkloadKind = "workload_kind"
+	// WorkloadKindFunction is the value om scan workload function writes.
+	WorkloadKindFunction = "function"
+)
+
 type Node struct {
 	ID         string         `json:"id"`
 	Type       string         `json:"type"`

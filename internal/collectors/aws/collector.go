@@ -441,6 +441,11 @@ func WorkloadNodeID(accountID, region, instanceID string) string {
 	return fmt.Sprintf("aws:%s:%s:workload:%s", accountID, region, instanceID)
 }
 
+// FunctionWorkloadNodeID is the graph id om scan workload function aws stores.
+func FunctionWorkloadNodeID(accountID, region, name string) string {
+	return fmt.Sprintf("aws:%s:%s:workload:function/%s", accountID, region, name)
+}
+
 func (c *Collector) nodeID(kind, resource string) string {
 	if kind == "workload" {
 		return WorkloadNodeID(c.AccountID, c.Region, resource)

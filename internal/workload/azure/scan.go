@@ -357,6 +357,11 @@ func findMachine(machines []Machine, want string) (Machine, error) {
 	return found[0], nil
 }
 
+// ScanLocation is the region stored on a function workload.
+func ScanLocation(location string) string {
+	return normalizeLocation(location)
+}
+
 func normalizeLocation(location string) string {
 	return strings.ToLower(strings.ReplaceAll(location, " ", ""))
 }

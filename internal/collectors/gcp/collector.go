@@ -406,6 +406,11 @@ func WorkloadNodeID(projectID, zone, name string) string {
 	return fmt.Sprintf("gcp:%s:%s:workload:%s", projectID, zone, name)
 }
 
+// FunctionWorkloadNodeID is the graph id om scan workload function gcp stores.
+func FunctionWorkloadNodeID(projectID, region, name string) string {
+	return fmt.Sprintf("gcp:%s:%s:workload:function/%s", projectID, region, name)
+}
+
 func (c *Collector) nodeID(region, kind, resource string) string {
 	if kind == "workload" {
 		return WorkloadNodeID(c.ProjectID, region, resource)

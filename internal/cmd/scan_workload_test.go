@@ -67,6 +67,29 @@ func TestScanWorkloadRegistered(t *testing.T) {
 			t.Errorf("image gcp help missing %s", action)
 		}
 	}
+	commandByName(t, workloadCmd, "container")
+	function := commandByName(t, workloadCmd, "function")
+	if function.Runnable() {
+		t.Fatal("om scan workload function runs a scan; name the cloud")
+	}
+	awsFunction := commandByName(t, function, "aws")
+	for _, action := range awsv.FunctionPermissions {
+		if !strings.Contains(awsFunction.Long, action) {
+			t.Errorf("function aws help missing %s", action)
+		}
+	}
+	azureFunction := commandByName(t, function, "azure")
+	for _, action := range azurev.FunctionPermissions {
+		if !strings.Contains(azureFunction.Long, action) {
+			t.Errorf("function azure help missing %s", action)
+		}
+	}
+	gcpFunction := commandByName(t, function, "gcp")
+	for _, action := range gcpv.FunctionPermissions {
+		if !strings.Contains(gcpFunction.Long, action) {
+			t.Errorf("function gcp help missing %s", action)
+		}
+	}
 }
 
 func commandByName(t *testing.T, parent *cobra.Command, name string) *cobra.Command {
