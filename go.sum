@@ -78,6 +78,8 @@ github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.13 h1:0Eohou9DEK6s1JjZnhfT
 github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.13/go.mod h1:OqQeF9m+3Z8jvuUXrX1gid/ZHQXCwAxMH7U8eKskr1c=
 github.com/aws/aws-sdk-go-v2/service/ec2 v1.350.2 h1:JohP9To4S31937ChcN87LOGGHWcv/lQ8B96XKUbmV30=
 github.com/aws/aws-sdk-go-v2/service/ec2 v1.350.2/go.mod h1:JbB+shRXmk18Y4V+GnOzGWFkIjA8ZfGSgtPUgs4X+7E=
+github.com/aws/aws-sdk-go-v2/service/ecr v1.67.0 h1:diXYaM5vgoy4xeHgY4Q0cAwCCwKx+cvFdjR23eKGXJk=
+github.com/aws/aws-sdk-go-v2/service/ecr v1.67.0/go.mod h1:hbHHpYZ/29gAnar+fh7C0BpL/ELXMwxh2q7ZqXSZePI=
 github.com/aws/aws-sdk-go-v2/service/iam v1.64.6 h1:6tqE3gHbHFEvARPvlLHgRK1dXoD96ecolfPEurpYXyc=
 github.com/aws/aws-sdk-go-v2/service/iam v1.64.6/go.mod h1:lV0r+RVSkXRA6WhiaxW55qn8n60ObMwQShxaqrs9UeY=
 github.com/aws/aws-sdk-go-v2/service/internal/accept-encoding v1.13.27 h1:2jIfOe8ZuoStxOkRtVU45zxgvt/qeIRChhm2USOS6g8=
@@ -88,6 +90,8 @@ github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.14 h1:+uYcwTJB
 github.com/aws/aws-sdk-go-v2/service/internal/presigned-url v1.14.14/go.mod h1:POa4UPRV0vUNxPl2brT7/TmPHsFZvKP86DT0eTxV9C4=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.8 h1:RS1Wt+K0r4X0ci9Vf4JYTUfHzsQihYA2LgGJeEneKpk=
 github.com/aws/aws-sdk-go-v2/service/internal/s3shared v1.20.8/go.mod h1:adMnTy5kyoUW86jhXnGSVc/mvMQI4GZd1qYWMeaS8M8=
+github.com/aws/aws-sdk-go-v2/service/lambda v1.113.3 h1:oSHldse7GDHpdq81XeAJnhIbsdDKP9bMIt00G8W6uXI=
+github.com/aws/aws-sdk-go-v2/service/lambda v1.113.3/go.mod h1:Y//K046w4uhiR3o77beo/y52Jv2uEY13iJ+3+jicLO8=
 github.com/aws/aws-sdk-go-v2/service/rds v1.130.3 h1:/r/iLO6C3fZt8h10+YT4ID2R//JD6q7k9P/7f8AsN+A=
 github.com/aws/aws-sdk-go-v2/service/rds v1.130.3/go.mod h1:kINuLzcAGKKdpwsN4A24D3y0gAVJDrN4/dGfkJeq9JE=
 github.com/aws/aws-sdk-go-v2/service/s3 v1.114.6 h1:to7+Vr3rLkpYRwVKJ5QRriI0eE306vrVN/6TnVHgxvY=

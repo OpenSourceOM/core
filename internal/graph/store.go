@@ -210,11 +210,12 @@ func deleteAbsentInventory(ctx context.Context, tx pgx.Tx, scopes []Scope, batch
 		DELETE FROM nodes n
 		WHERE n.type <> $2
 		  AND NOT (n.id = ANY($3::text[]))
+		  AND COALESCE(n.properties->>'workload_kind', '') <> $4
 		  AND EXISTS (
 		    SELECT 1 FROM `+scopeRows+`
 		    WHERE `+scopeMatch+`
 		  )
-	`, string(scopeJSON), NodeFinding, keepNodes); err != nil {
+	`, string(scopeJSON), NodeFinding, keepNodes, WorkloadKindFunction); err != nil {
 		return fmt.Errorf("delete absent inventory: %w", err)
 	}
 
@@ -434,6 +435,51 @@ func (s *Store) SetWorkloadPackages(ctx context.Context, id string, packages []s
 		return fmt.Errorf("workload %s is not in the graph", id)
 	}
 	return nil
+}
+
+// ReplaceFunctionWorkloads upserts function workloads and deletes other function
+// workloads in the same account and region. An API inventory scan does not
+// delete these nodes. Findings whose workload was removed are deleted with it.
+func (s *Store) ReplaceFunctionWorkloads(ctx context.Context, accountID, region string, nodes []Node) error {
+	if accountID == "" || region == "" {
+		return fmt.Errorf("function workloads need an account and a region")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	if err := upsertBatch(ctx, tx, Batch{Nodes: nodes}); err != nil {
+		return err
+	}
+	keep := make([]string, len(nodes))
+	for i, node := range nodes {
+		keep[i] = node.ID
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM nodes n
+		WHERE n.account_id = $1
+		  AND n.region = $2
+		  AND n.type = $3
+		  AND COALESCE(n.properties->>'workload_kind', '') = $4
+		  AND NOT (n.id = ANY($5::text[]))
+	`, accountID, region, NodeWorkload, WorkloadKindFunction, keep); err != nil {
+		return fmt.Errorf("delete absent function workloads: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM nodes f
+		WHERE f.type = $2
+		  AND f.account_id = $1
+		  AND COALESCE(f.properties->>'affected_resource', '') <> ''
+		  AND NOT EXISTS (
+		    SELECT 1 FROM nodes t
+		    WHERE t.id = f.properties->>'affected_resource'
+		  )
+	`, accountID, NodeFinding); err != nil {
+		return fmt.Errorf("delete orphan findings: %w", err)
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) GetNode(ctx context.Context, id string) (Node, error) {
