@@ -133,9 +133,10 @@ func runScanWorkloadImageAWS(cmd *cobra.Command, args []string) error {
 			AvailabilityZone: worker.AvailabilityZone,
 			Region:           worker.Region,
 		},
-		Timeout: awsImageTimeout,
-		Mount:   awsv.NewGuest().MountReadOnly,
-		Walk:    workload.Walk,
+		Timeout:     awsImageTimeout,
+		Mount:       awsv.NewGuest().MountReadOnly,
+		Walk:        workload.Walk,
+		Filesystems: workload.SharedFilesystems,
 		OnStart: func(imageID, name string) {
 			fmt.Printf("%s: reading the boot image\n", workloadLabel(imageID, name))
 		},
@@ -155,6 +156,10 @@ func runScanWorkloadImageAWS(cmd *cobra.Command, args []string) error {
 		for _, inst := range res.Instances {
 			nodeID := awscol.WorkloadNodeID(prodAccount, cfg.AWSRegion, inst.ID)
 			if err := store.MergeWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
+				failed = append(failed, err)
+				continue
+			}
+			if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, false); err != nil {
 				failed = append(failed, err)
 				continue
 			}
@@ -208,10 +213,11 @@ func runScanWorkloadImageAzure(cmd *cobra.Command, args []string) error {
 			Location:       worker.Location,
 			Zone:           worker.Zone,
 		},
-		Only:    azureImageIDs,
-		Timeout: azureImageTimeout,
-		Mount:   azurev.NewGuest().MountReadOnly,
-		Walk:    workload.Walk,
+		Only:        azureImageIDs,
+		Timeout:     azureImageTimeout,
+		Mount:       azurev.NewGuest().MountReadOnly,
+		Walk:        workload.Walk,
+		Filesystems: workload.SharedFilesystems,
 		OnStart: func(_, name string) {
 			fmt.Printf("%s: reading the boot image\n", name)
 		},
@@ -234,6 +240,10 @@ func runScanWorkloadImageAzure(cmd *cobra.Command, args []string) error {
 		for _, vm := range res.Instances {
 			nodeID := azurecol.WorkloadNodeID(cfg.AzureSubscriptionID, cfg.AzureLocation, vm.Name)
 			if err := store.MergeWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
+				failed = append(failed, err)
+				continue
+			}
+			if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, false); err != nil {
 				failed = append(failed, err)
 				continue
 			}
@@ -285,10 +295,11 @@ func runScanWorkloadImageGCP(cmd *cobra.Command, args []string) error {
 			ProjectID: worker.ProjectID,
 			Zone:      worker.Zone,
 		},
-		Only:    gcpImageIDs,
-		Timeout: gcpImageTimeout,
-		Mount:   gcpv.NewGuest().MountReadOnly,
-		Walk:    workload.Walk,
+		Only:        gcpImageIDs,
+		Timeout:     gcpImageTimeout,
+		Mount:       gcpv.NewGuest().MountReadOnly,
+		Walk:        workload.Walk,
+		Filesystems: workload.SharedFilesystems,
 		OnStart: func(_, name string) {
 			fmt.Printf("%s: reading the boot image\n", name)
 		},
@@ -311,6 +322,10 @@ func runScanWorkloadImageGCP(cmd *cobra.Command, args []string) error {
 		for _, inst := range res.Instances {
 			nodeID := gcpcol.WorkloadNodeID(cfg.GCPProjectID, inst.Zone, inst.Name)
 			if err := store.MergeWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
+				failed = append(failed, err)
+				continue
+			}
+			if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, false); err != nil {
 				failed = append(failed, err)
 				continue
 			}

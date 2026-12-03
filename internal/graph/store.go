@@ -88,8 +88,8 @@ func upsertBatch(ctx context.Context, tx pgx.Tx, batch Batch) error {
 		if err != nil {
 			return err
 		}
-		// packages is written by the workload scan. An API scan that omits the
-		// key keeps the list already stored on the node.
+		// packages and filesystems are written by the workload scan. An API scan
+		// that omits a key keeps the value already stored on the node.
 		_, err = tx.Exec(ctx, `
 			INSERT INTO nodes (id, type, name, provider, region, account_id, properties, updated_at)
 			VALUES ($1, $2, $3, $4, $5, $6, $7, now())
@@ -99,12 +99,19 @@ func upsertBatch(ctx context.Context, tx pgx.Tx, batch Batch) error {
 				provider = EXCLUDED.provider,
 				region = EXCLUDED.region,
 				account_id = EXCLUDED.account_id,
-				properties = CASE
-					WHEN jsonb_exists(EXCLUDED.properties, 'packages')
-					  OR NOT jsonb_exists(nodes.properties, 'packages')
-					THEN EXCLUDED.properties
-					ELSE EXCLUDED.properties || jsonb_build_object('packages', nodes.properties->'packages')
-				END,
+				properties = EXCLUDED.properties
+					|| CASE
+						WHEN jsonb_exists(EXCLUDED.properties, 'packages')
+						  OR NOT jsonb_exists(nodes.properties, 'packages')
+						THEN '{}'::jsonb
+						ELSE jsonb_build_object('packages', nodes.properties->'packages')
+					END
+					|| CASE
+						WHEN jsonb_exists(EXCLUDED.properties, 'filesystems')
+						  OR NOT jsonb_exists(nodes.properties, 'filesystems')
+						THEN '{}'::jsonb
+						ELSE jsonb_build_object('filesystems', nodes.properties->'filesystems')
+					END,
 				updated_at = now()
 		`, node.ID, node.Type, node.Name, node.Provider, node.Region, node.AccountID, props)
 		if err != nil {
@@ -435,6 +442,92 @@ func (s *Store) SetWorkloadPackages(ctx context.Context, id string, packages []s
 		return fmt.Errorf("workload %s is not in the graph", id)
 	}
 	return nil
+}
+
+// WorkloadFilesystems is a workload and the shared filesystems recorded on it.
+type WorkloadFilesystems struct {
+	ID   string
+	Name string
+	Refs []string
+}
+
+// MergeWorkloadFilesystems adds shared-filesystem references on an existing workload.
+// References already stored stay. A later inventory upsert that omits filesystems
+// keeps the merged list.
+func (s *Store) MergeWorkloadFilesystems(ctx context.Context, id string, refs []string) error {
+	node, err := s.GetNode(ctx, id)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("workload %s is not in the graph", id)
+		}
+		return err
+	}
+	if node.Type != NodeWorkload {
+		return fmt.Errorf("workload %s is not in the graph", id)
+	}
+	return s.SetWorkloadFilesystems(ctx, id, UnionPackages(packageList(node.Properties["filesystems"]), refs))
+}
+
+// SetWorkloadFilesystems stores shared-filesystem references on an existing workload.
+// An empty list clears mounts the root no longer has. A later inventory upsert
+// that omits filesystems keeps this list.
+func (s *Store) SetWorkloadFilesystems(ctx context.Context, id string, refs []string) error {
+	if refs == nil {
+		refs = []string{}
+	}
+	raw, err := json.Marshal(refs)
+	if err != nil {
+		return err
+	}
+	tag, err := s.pool.Exec(ctx, `
+		UPDATE nodes
+		SET properties = jsonb_set(COALESCE(properties, '{}'::jsonb), '{filesystems}', $2::jsonb, true),
+		    updated_at = now()
+		WHERE id = $1 AND type = $3
+	`, id, string(raw), NodeWorkload)
+	if err != nil {
+		return fmt.Errorf("set filesystems on %s: %w", id, err)
+	}
+	if tag.RowsAffected() == 0 {
+		return fmt.Errorf("workload %s is not in the graph", id)
+	}
+	return nil
+}
+
+// ListWorkloadFilesystems returns workloads in account and region that mount
+// at least one shared filesystem. A zone stored as the region matches the
+// region prefix, so a GCE zone matches its region.
+func (s *Store) ListWorkloadFilesystems(ctx context.Context, accountID, region string) ([]WorkloadFilesystems, error) {
+	if accountID == "" || region == "" {
+		return nil, fmt.Errorf("filesystems need an account and a region")
+	}
+	rows, err := s.pool.Query(ctx, `
+		SELECT id, name, properties->'filesystems'
+		FROM nodes
+		WHERE type = $1
+		  AND account_id = $2
+		  AND (lower(region) = lower($3) OR lower(region) LIKE lower($3) || '-%')
+		  AND jsonb_typeof(properties->'filesystems') = 'array'
+		  AND jsonb_array_length(properties->'filesystems') > 0
+		ORDER BY id
+	`, NodeWorkload, accountID, region)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []WorkloadFilesystems
+	for rows.Next() {
+		var item WorkloadFilesystems
+		var raw []byte
+		if err := rows.Scan(&item.ID, &item.Name, &raw); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(raw, &item.Refs); err != nil {
+			return nil, fmt.Errorf("filesystems on %s: %w", item.ID, err)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
 }
 
 // ReplaceFunctionWorkloads upserts function workloads and deletes other function

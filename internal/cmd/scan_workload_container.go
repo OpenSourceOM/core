@@ -30,7 +30,7 @@ The command fetches each image once, walks the layers, and adds those CPE 2.3 na
 
 Registry credentials stay in the operator environment. A private registry uses an auth entry in the docker config (DOCKER_CONFIG, or ~/.docker/config.json). Credential helpers in that file are not run. An ECR registry uses the AWS credential chain, which needs ecr:GetAuthorizationToken. The token is not stored. Public images need no credentials.
 
-A package already stored on the workload stays, including one this image does not contain. om scan k8s stays a read-only API scan and keeps packages already stored. Run om scan k8s first so the pod nodes and image refs exist. Shared filesystems are a later scan.
+A package already stored on the workload stays, including one this image does not contain. om scan k8s stays a read-only API scan and keeps packages already stored. Run om scan k8s first so the pod nodes and image refs exist. Shared filesystems are "om scan workload fs".
 
 zstd layers and foreign layers are skipped.`,
 	RunE: runScanWorkloadContainer,

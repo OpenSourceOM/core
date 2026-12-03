@@ -82,6 +82,7 @@ type Result struct {
 	Name          string
 	ResourceGroup string
 	Packages      []string
+	Filesystems   []string
 	Skipped       string
 }
 
@@ -111,6 +112,7 @@ type Scanner struct {
 	Timeout          time.Duration
 	Mount            func(ctx context.Context, lun string) (root string, cleanup func() error, err error)
 	Walk             func(root string) ([]string, error)
+	Filesystems      func(root string) []string
 	OnStart          func(name, group string)
 
 	cleanupErrs []error
@@ -240,6 +242,7 @@ func (s *Scanner) scanVM(ctx context.Context, vm Machine, luns []int32) (Result,
 		return Result{}, fmt.Errorf("%s: %w", vmLabel(res), err)
 	}
 	res.Packages = pkgs
+	res.Filesystems = workload.ReadFilesystems(s.Filesystems, root)
 	return res, nil
 }
 

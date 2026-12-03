@@ -80,10 +80,11 @@ type Instance struct {
 
 // Result is one instance after the snapshot and disk are deleted.
 type Result struct {
-	Name     string
-	Zone     string
-	Packages []string
-	Skipped  string
+	Name        string
+	Zone        string
+	Packages    []string
+	Filesystems []string
+	Skipped     string
 }
 
 // API is the snapshot and disk lifecycle. Create calls wait until the resource
@@ -111,6 +112,7 @@ type Scanner struct {
 	Timeout     time.Duration
 	Mount       func(ctx context.Context, device string) (root string, cleanup func() error, err error)
 	Walk        func(root string) ([]string, error)
+	Filesystems func(root string) []string
 	OnStart     func(name, zone string)
 
 	cleanupErrs []error
@@ -238,6 +240,7 @@ func (s *Scanner) scanInstance(ctx context.Context, inst Instance, devices []str
 		return Result{}, fmt.Errorf("%s: %w", instLabel(res), err)
 	}
 	res.Packages = pkgs
+	res.Filesystems = workload.ReadFilesystems(s.Filesystems, root)
 	return res, nil
 }
 
