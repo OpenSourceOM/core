@@ -33,7 +33,7 @@ Run it as root on a GCE instance in the scanner project, in the same region. GCP
 
 om scan gcp stays a read-only API scan. A later om scan gcp keeps packages already stored on the workload. Snapshots and disks are labeled opensourceom-scan=workload, which is how to find one left behind by a killed process. Label keys cannot contain a colon.
 
-This command reads Linux boot disks. Windows instances are skipped. Local SSD boot disks, customer-supplied encryption keys, LVM, and extra disks are skipped. Instances in another region are skipped; run the command on an instance in that region. Boot images are "om scan workload image gcp".
+This command reads Linux boot disks. Windows instances are skipped. Local SSD boot disks, customer-supplied encryption keys, LVM, and extra disks are skipped. Instances in another region are skipped; run the command on an instance in that region. Boot images are "om scan workload image gcp". Shared filesystems listed in fstab or a systemd mount unit are recorded for "om scan workload fs gcp". Run that after this command. A later run of this command replaces packages, so run the filesystem scan again afterwards.
 
 The graph id matches om scan gcp: gcp:<GCP_PROJECT_ID>:<zone>:workload:<instance name>.
 
@@ -82,10 +82,11 @@ func runScanWorkloadGCP(cmd *cobra.Command, args []string) error {
 			ProjectID: worker.ProjectID,
 			Zone:      worker.Zone,
 		},
-		Only:    gcpWorkloadInstances,
-		Timeout: gcpWorkloadTimeout,
-		Mount:   gcpv.NewGuest().MountReadOnly,
-		Walk:    workload.Walk,
+		Only:        gcpWorkloadInstances,
+		Timeout:     gcpWorkloadTimeout,
+		Mount:       gcpv.NewGuest().MountReadOnly,
+		Walk:        workload.Walk,
+		Filesystems: workload.SharedFilesystems,
 		OnStart: func(name, zone string) {
 			fmt.Printf("%s: snapshotting the boot disk\n", zone+"/"+name)
 		},
@@ -101,7 +102,13 @@ func runScanWorkloadGCP(cmd *cobra.Command, args []string) error {
 		if err := store.SetWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
 			return err
 		}
+		if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, true); err != nil {
+			return err
+		}
 		fmt.Printf("%s: %d package identifiers\n", label, len(res.Packages))
+		if len(res.Filesystems) > 0 {
+			fmt.Printf("%s: %d shared filesystems\n", label, len(res.Filesystems))
+		}
 		wrote++
 		return nil
 	})

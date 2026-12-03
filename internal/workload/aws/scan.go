@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/OpenSourceOM/core/internal/workload"
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
@@ -69,10 +70,11 @@ type Worker struct {
 
 // Result is one instance after the snapshot has been deleted.
 type Result struct {
-	InstanceID string
-	Name       string
-	Packages   []string
-	Skipped    string
+	InstanceID  string
+	Name        string
+	Packages    []string
+	Filesystems []string
+	Skipped     string
 }
 
 // Scanner snapshots Linux root volumes, reads them, and deletes what it created.
@@ -81,17 +83,18 @@ type Result struct {
 // snapshot is shared with. When AccountID is empty, Prod is unused and the
 // volume is created from the snapshot in the same account as API.
 type Scanner struct {
-	API       ec2API
-	Prod      ec2API
-	AccountID string
-	KMSKeyID  string
-	Worker    Worker
-	Only      []string
-	Timeout   time.Duration
-	Poll      time.Duration
-	Mount     func(ctx context.Context, volumeID string) (root string, cleanup func() error, err error)
-	Walk      func(root string) ([]string, error)
-	OnStart   func(instanceID, name string)
+	API         ec2API
+	Prod        ec2API
+	AccountID   string
+	KMSKeyID    string
+	Worker      Worker
+	Only        []string
+	Timeout     time.Duration
+	Poll        time.Duration
+	Mount       func(ctx context.Context, volumeID string) (root string, cleanup func() error, err error)
+	Walk        func(root string) ([]string, error)
+	Filesystems func(root string) []string
+	OnStart     func(instanceID, name string)
 
 	cleanupErrs []error
 }
@@ -289,6 +292,7 @@ func (s *Scanner) scanInstance(ctx context.Context, inst, worker ec2types.Instan
 		return Result{}, fmt.Errorf("%s: %w", id, err)
 	}
 	res.Packages = pkgs
+	res.Filesystems = workload.ReadFilesystems(s.Filesystems, root)
 	return res, nil
 }
 

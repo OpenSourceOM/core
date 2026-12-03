@@ -44,11 +44,12 @@ type ImageInstance struct {
 // Packages is the image walk only. A package that exists only on an instance
 // disk is not included.
 type ImageResult struct {
-	ImageID   string
-	Name      string
-	Packages  []string
-	Skipped   string
-	Instances []ImageInstance
+	ImageID     string
+	Name        string
+	Packages    []string
+	Filesystems []string
+	Skipped     string
+	Instances   []ImageInstance
 }
 
 type bootImage struct {
@@ -306,6 +307,7 @@ func (s *Scanner) scanImage(ctx context.Context, item bootImage, instances []ec2
 		return ImageResult{}, fmt.Errorf("%s: %w", id, err)
 	}
 	res.Packages = pkgs
+	res.Filesystems = workload.ReadFilesystems(s.Filesystems, root)
 	return res, nil
 }
 

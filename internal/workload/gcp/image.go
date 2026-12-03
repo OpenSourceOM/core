@@ -48,8 +48,9 @@ type BootImage struct {
 // Packages is the image walk only.
 type ImageResult struct {
 	BootImage
-	Packages []string
-	Skipped  string
+	Packages    []string
+	Filesystems []string
+	Skipped     string
 }
 
 // ImageAPI is the image-disk lifecycle. Create calls wait until the disk is ready.
@@ -68,14 +69,15 @@ var _ ImageAPI = (*Client)(nil)
 // Disk, when set, is the scanner project. API lists images in the project
 // being scanned.
 type ImageScanner struct {
-	API     ImageAPI
-	Disk    ImageAPI
-	Worker  Worker
-	Only    []string
-	Timeout time.Duration
-	Mount   func(ctx context.Context, device string) (root string, cleanup func() error, err error)
-	Walk    func(root string) ([]string, error)
-	OnStart func(link, name string)
+	API         ImageAPI
+	Disk        ImageAPI
+	Worker      Worker
+	Only        []string
+	Timeout     time.Duration
+	Mount       func(ctx context.Context, device string) (root string, cleanup func() error, err error)
+	Walk        func(root string) ([]string, error)
+	Filesystems func(root string) []string
+	OnStart     func(link, name string)
 
 	cleanupErrs []error
 }
@@ -168,6 +170,7 @@ func (s *ImageScanner) scanImage(ctx context.Context, img BootImage, devices []s
 		return ImageResult{}, fmt.Errorf("%s: %w", imageLabel(img), err)
 	}
 	res.Packages = pkgs
+	res.Filesystems = workload.ReadFilesystems(s.Filesystems, root)
 	return res, nil
 }
 
