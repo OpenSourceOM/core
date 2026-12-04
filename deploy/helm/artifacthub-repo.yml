@@ -1,0 +1,9 @@
+# Copyright 2026 OpenSourceOM
+# SPDX-License-Identifier: Apache-2.0
+#
+# Served next to index.yaml. After the repository is added on Artifact Hub,
+# set repositoryID to the ID on that repository card. The next index change
+# turns on the verified publisher badge.
+owners:
+  - name: OpenSourceOM
+    email: contact@opensourceom.org

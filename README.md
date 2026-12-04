@@ -185,11 +185,12 @@ The CLI does not read `.env`. It defaults `POSTGRES_HOST` to `localhost`, which 
 **Kubernetes:**
 
 ```bash
-docker build -t ghcr.io/opensourceom/core:0.7.0 .
-helm install om deploy/helm/opensourceom \
-  --set postgres.password='change-me' \
-  --set image.tag=0.7.0
+helm repo add opensourceom https://opensourceom.github.io/core
+helm install om opensourceom/opensourceom \
+  --set postgres.password='change-me'
 ```
+
+The chart source is `deploy/helm/opensourceom`. An empty `image.tag` uses the chart `appVersion`.
 
 Collectors stay off until you enable one and supply credentials, an existing Secret, or `serviceAccountAuth`. The CronJob runs `om scan` against the same Postgres the API reads. `om scan demo` stays a one-shot command. See `scan` in `deploy/helm/opensourceom/values.yaml`.
 
