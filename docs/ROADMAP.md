@@ -80,7 +80,7 @@ The path, in order:
 
 `om scan workload container` reads each container image stored by `om scan k8s` once and adds those package identifiers to every Kubernetes workload that lists the image. The `images` list stays. Registry credentials stay in the operator environment. `om scan workload function aws`, `om scan workload function azure`, and `om scan workload function gcp` write a workload for each function and store package identifiers from its deployment package or container image. A repository source, a zstd layer, and a foreign layer are skipped. No snapshot or volume is attached. Bundle bytes and layer bytes are deleted after the walk. A later API scan leaves these packages in place. See [ADR 011](./adr/011-container-function-packages.md).
 
-The ordered path above is complete. `om scan workload fs aws` reads each EFS filesystem recorded on a workload. `om scan workload fs azure` reads Azure Files, and `om scan workload fs gcp` reads Filestore. The root-volume and boot-image scans record those mounts from fstab and systemd units. The filesystem scan runs as root on a worker that can already reach the filesystem, mounts it read-only, and adds package identifiers to every workload that lists it. A package already stored stays. The command does not create a mount target, a private endpoint, or a VPC authorization. A later root-volume scan replaces `packages`, so the filesystem scan runs again after it. See [ADR 012](./adr/012-shared-filesystem-packages.md).
+The ordered path above is complete. Gaps in those readers are listed alongside the phases. `om scan workload fs aws` reads each EFS filesystem recorded on a workload. `om scan workload fs azure` reads Azure Files, and `om scan workload fs gcp` reads Filestore. The root-volume and boot-image scans record those mounts from fstab and systemd units. The filesystem scan runs as root on a worker that can already reach the filesystem, mounts it read-only, and adds package identifiers to every workload that lists it. A package already stored stays. The command does not create a mount target, a private endpoint, or a VPC authorization. A later root-volume scan replaces `packages`, so the filesystem scan runs again after it. See [ADR 012](./adr/012-shared-filesystem-packages.md).
 
 Object bodies and database rows stay out. They are customer data, not the installed software. A public bucket or database is already an exposure finding from the API scan.
 
@@ -98,6 +98,30 @@ Object bodies and database rows stay out of this phase as well.
 ## Alongside the phases
 
 [#10](https://github.com/OpenSourceOM/core/issues/10) stays open for a contributor who wants another rule pack (PCI and additional CIS mappings). It does not reopen Phase 3, and it is not Phase 4 or Phase 5.
+
+Phase 4's ordered path is complete. The readers that shipped still skip some storage and some package formats. These issues track those gaps. They do not reopen Phase 4, and they are not Phase 5.
+
+Volumes and images:
+
+- **LVM root volumes** — [#132](https://github.com/OpenSourceOM/core/issues/132)
+- **Data disks** — an extra block volume attached beside the root — [#131](https://github.com/OpenSourceOM/core/issues/131)
+- **Windows volumes and images** — [#173](https://github.com/OpenSourceOM/core/issues/173)
+
+Container layers and function bundles:
+
+- **zstd and foreign image layers** — [#135](https://github.com/OpenSourceOM/core/issues/135)
+- **Cloud Functions deployed from a repository** — [#136](https://github.com/OpenSourceOM/core/issues/136)
+- **Lambda layers** — [#168](https://github.com/OpenSourceOM/core/issues/168)
+- **Azure Functions with `WEBSITE_RUN_FROM_PACKAGE=1`** — [#169](https://github.com/OpenSourceOM/core/issues/169)
+- **Artifact Registry and ACR authentication** — a private image is pulled anonymously — [#170](https://github.com/OpenSourceOM/core/issues/170)
+- **Go and .NET packages** — [#171](https://github.com/OpenSourceOM/core/issues/171)
+- **Nested jars** — [#172](https://github.com/OpenSourceOM/core/issues/172)
+
+Reachability and scheduling:
+
+- **ECS services, Cloud Run services, and Container Apps** — those image references are not stored, so the layer walk never runs — [#130](https://github.com/OpenSourceOM/core/issues/130)
+- **Public functions** — a function workload is not marked reachable from the internet, and it does not assume its execution role — [#129](https://github.com/OpenSourceOM/core/issues/129)
+- **Helm** — the chart does not schedule the container scan or the function scans — [#134](https://github.com/OpenSourceOM/core/issues/134)
 
 ## Open source vs. commercial
 
