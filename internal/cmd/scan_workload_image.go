@@ -61,7 +61,7 @@ var scanWorkloadImageGCPCmd = &cobra.Command{
 func workloadImageAWSLong() string {
 	return `Inventory packages on boot images in a production AWS account.
 
-Run it as root on an EC2 instance in the scanner account, in the same region. Pass --snapshot-role and --external-id for the role deploy/connect/aws creates in the production account. The command reads each AMI once: images that account owns, including ones no instance is running, and images that instances in this region were launched from. It shares the AMI root snapshot with the scanner account, copies it, creates a volume in this instance's availability zone, attaches it, and mounts it read-only. It adds those CPE 2.3 names and package URLs to packages on every workload launched from that AMI, then deletes the copy and removes the share, including when a read fails. The AMI snapshot is left in place. File contents stay off the graph.
+Run it as root on an EC2 instance in the scanner account, in the same region. Pass --snapshot-role and --external-id for the role deploy/connect/aws creates in the production account. The command reads each AMI once: images that account owns, including ones no instance is running, and images that instances in this region were launched from. It shares the AMI root snapshot with the scanner account, copies it, creates a volume in this instance's availability zone, attaches it, and mounts it read-only. It adds those CPE 2.3 names and package URLs to packages on every workload launched from that AMI, then deletes the copy and removes the share, including when a read fails. The AMI snapshot is left in place. File contents stay off the graph. A private key, AWS access key, GCP service account, or Azure storage key on that storage becomes a finding with its kind and path. The secret value is not stored.
 
 An encrypted snapshot needs --kms-key, a key in the scanner account. A package that exists only on an instance disk stays on that instance. om scan workload aws replaces packages with what is installed on that instance disk. om scan aws stays a read-only API scan and keeps packages already stored. Volumes and snapshot copies are tagged opensourceom:scan=workload.
 
@@ -73,7 +73,7 @@ Windows images and instance-store images are skipped. Marketplace images this ac
 func workloadImageAzureLong() string {
 	return `Inventory packages on boot images in a production Azure subscription.
 
-Run it as root on an Azure VM in the scanner subscription, in the same region. AZURE_SUBSCRIPTION_ID is the production subscription. The grants are in deploy/connect/azure. The command reads each managed image in this region once, including images no VM is running, and each image a VM in this region was launched from. It creates a disk from the image in this VM's resource group and zone, attaches it, and mounts it read-only. It adds those CPE 2.3 names and package URLs to packages on every workload launched from that image, then deletes the disk, including when a read fails. The image is left in place. File contents stay off the graph.
+Run it as root on an Azure VM in the scanner subscription, in the same region. AZURE_SUBSCRIPTION_ID is the production subscription. The grants are in deploy/connect/azure. The command reads each managed image in this region once, including images no VM is running, and each image a VM in this region was launched from. It creates a disk from the image in this VM's resource group and zone, attaches it, and mounts it read-only. It adds those CPE 2.3 names and package URLs to packages on every workload launched from that image, then deletes the disk, including when a read fails. The image is left in place. File contents stay off the graph. A private key, AWS access key, GCP service account, or Azure storage key on that storage becomes a finding with its kind and path. The secret value is not stored.
 
 A package that exists only on a VM disk stays on that VM. om scan workload azure replaces packages with what is installed on that OS disk. om scan azure stays a read-only API scan and keeps packages already stored. Disks are tagged opensourceom:scan=workload and cannot be exported.
 
@@ -87,7 +87,7 @@ The graph id matches om scan azure: azure:<AZURE_SUBSCRIPTION_ID>:<AZURE_LOCATIO
 func workloadImageGCPLong() string {
 	return `Inventory packages on boot images in a production GCP project.
 
-Run it as root on a GCE instance in the scanner project, in the same region. GCP_PROJECT_ID is the production project. The grants are in deploy/connect/gcp. The command reads each project image once, including images no instance in this region is running, and each image an instance in this region was launched from. It creates a disk from the image in this instance's zone, attaches it read-only, and mounts it read-only. It adds those CPE 2.3 names and package URLs to packages on every workload launched from that image, then deletes the disk, including when a read fails. The image is left in place. File contents stay off the graph.
+Run it as root on a GCE instance in the scanner project, in the same region. GCP_PROJECT_ID is the production project. The grants are in deploy/connect/gcp. The command reads each project image once, including images no instance in this region is running, and each image an instance in this region was launched from. It creates a disk from the image in this instance's zone, attaches it read-only, and mounts it read-only. It adds those CPE 2.3 names and package URLs to packages on every workload launched from that image, then deletes the disk, including when a read fails. The image is left in place. File contents stay off the graph. A private key, AWS access key, GCP service account, or Azure storage key on that storage becomes a finding with its kind and path. The secret value is not stored.
 
 A package that exists only on an instance disk stays on that instance. om scan workload gcp replaces packages with what is installed on that boot disk. om scan gcp stays a read-only API scan and keeps packages already stored. Disks are labeled opensourceom-scan=workload. Label keys cannot contain a colon.
 
@@ -136,6 +136,7 @@ func runScanWorkloadImageAWS(cmd *cobra.Command, args []string) error {
 		Timeout:     awsImageTimeout,
 		Mount:       awsv.NewGuest().MountReadOnly,
 		Walk:        workload.Walk,
+		Secrets:     workload.ScanSecrets,
 		Filesystems: workload.SharedFilesystems,
 		OnStart: func(imageID, name string) {
 			fmt.Printf("%s: reading the boot image\n", workloadLabel(imageID, name))
@@ -146,25 +147,35 @@ func runScanWorkloadImageAWS(cmd *cobra.Command, args []string) error {
 		label := workloadLabel(res.ImageID, res.Name)
 		if res.Skipped != "" {
 			fmt.Printf("%s: skipped (%s)\n", label, res.Skipped)
+		}
+		if res.Skipped != "" && !res.SecretsRead {
 			return nil
 		}
 		if len(res.Instances) == 0 {
-			fmt.Printf("%s: %d package identifiers, no instances launched from this image\n", label, len(res.Packages))
+			if res.Skipped == "" {
+				fmt.Printf("%s: %d package identifiers, no instances launched from this image\n", label, len(res.Packages))
+			}
 			return nil
 		}
 		var failed []error
 		for _, inst := range res.Instances {
 			nodeID := awscol.WorkloadNodeID(prodAccount, cfg.AWSRegion, inst.ID)
-			if err := store.MergeWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
-				failed = append(failed, err)
-				continue
+			instLabel := workloadLabel(inst.ID, inst.Name)
+			if res.Skipped == "" {
+				if err := store.MergeWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
+					failed = append(failed, err)
+					continue
+				}
+				if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, false); err != nil {
+					failed = append(failed, err)
+					continue
+				}
+				fmt.Printf("%s: %d package identifiers\n", instLabel, len(res.Packages))
+				wrote++
 			}
-			if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, false); err != nil {
+			if err := storeSecrets(ctx, store, instLabel, nodeID, workload.SecretSourceImage, res.Secrets, res.SecretsRead); err != nil {
 				failed = append(failed, err)
-				continue
 			}
-			fmt.Printf("%s: %d package identifiers\n", workloadLabel(inst.ID, inst.Name), len(res.Packages))
-			wrote++
 		}
 		return errors.Join(failed...)
 	})
@@ -217,6 +228,7 @@ func runScanWorkloadImageAzure(cmd *cobra.Command, args []string) error {
 		Timeout:     azureImageTimeout,
 		Mount:       azurev.NewGuest().MountReadOnly,
 		Walk:        workload.Walk,
+		Secrets:     workload.ScanSecrets,
 		Filesystems: workload.SharedFilesystems,
 		OnStart: func(_, name string) {
 			fmt.Printf("%s: reading the boot image\n", name)
@@ -230,25 +242,35 @@ func runScanWorkloadImageAzure(cmd *cobra.Command, args []string) error {
 		}
 		if res.Skipped != "" {
 			fmt.Printf("%s: skipped (%s)\n", label, res.Skipped)
+		}
+		if res.Skipped != "" && !res.SecretsRead {
 			return nil
 		}
 		if len(res.Instances) == 0 {
-			fmt.Printf("%s: %d package identifiers, no instances launched from this image\n", label, len(res.Packages))
+			if res.Skipped == "" {
+				fmt.Printf("%s: %d package identifiers, no instances launched from this image\n", label, len(res.Packages))
+			}
 			return nil
 		}
 		var failed []error
 		for _, vm := range res.Instances {
 			nodeID := azurecol.WorkloadNodeID(cfg.AzureSubscriptionID, cfg.AzureLocation, vm.Name)
-			if err := store.MergeWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
-				failed = append(failed, err)
-				continue
+			instLabel := groupLabel(vm.ResourceGroup, vm.Name)
+			if res.Skipped == "" {
+				if err := store.MergeWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
+					failed = append(failed, err)
+					continue
+				}
+				if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, false); err != nil {
+					failed = append(failed, err)
+					continue
+				}
+				fmt.Printf("%s: %d package identifiers\n", instLabel, len(res.Packages))
+				wrote++
 			}
-			if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, false); err != nil {
+			if err := storeSecrets(ctx, store, instLabel, nodeID, workload.SecretSourceImage, res.Secrets, res.SecretsRead); err != nil {
 				failed = append(failed, err)
-				continue
 			}
-			fmt.Printf("%s: %d package identifiers\n", groupLabel(vm.ResourceGroup, vm.Name), len(res.Packages))
-			wrote++
 		}
 		return errors.Join(failed...)
 	})
@@ -299,6 +321,7 @@ func runScanWorkloadImageGCP(cmd *cobra.Command, args []string) error {
 		Timeout:     gcpImageTimeout,
 		Mount:       gcpv.NewGuest().MountReadOnly,
 		Walk:        workload.Walk,
+		Secrets:     workload.ScanSecrets,
 		Filesystems: workload.SharedFilesystems,
 		OnStart: func(_, name string) {
 			fmt.Printf("%s: reading the boot image\n", name)
@@ -312,25 +335,35 @@ func runScanWorkloadImageGCP(cmd *cobra.Command, args []string) error {
 		}
 		if res.Skipped != "" {
 			fmt.Printf("%s: skipped (%s)\n", label, res.Skipped)
+		}
+		if res.Skipped != "" && !res.SecretsRead {
 			return nil
 		}
 		if len(res.Instances) == 0 {
-			fmt.Printf("%s: %d package identifiers, no instances launched from this image\n", label, len(res.Packages))
+			if res.Skipped == "" {
+				fmt.Printf("%s: %d package identifiers, no instances launched from this image\n", label, len(res.Packages))
+			}
 			return nil
 		}
 		var failed []error
 		for _, inst := range res.Instances {
 			nodeID := gcpcol.WorkloadNodeID(cfg.GCPProjectID, inst.Zone, inst.Name)
-			if err := store.MergeWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
-				failed = append(failed, err)
-				continue
+			instLabel := zoneLabel(inst.Zone, inst.Name)
+			if res.Skipped == "" {
+				if err := store.MergeWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
+					failed = append(failed, err)
+					continue
+				}
+				if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, false); err != nil {
+					failed = append(failed, err)
+					continue
+				}
+				fmt.Printf("%s: %d package identifiers\n", instLabel, len(res.Packages))
+				wrote++
 			}
-			if err := storeSharedFilesystems(ctx, store, nodeID, res.Filesystems, false); err != nil {
+			if err := storeSecrets(ctx, store, instLabel, nodeID, workload.SecretSourceImage, res.Secrets, res.SecretsRead); err != nil {
 				failed = append(failed, err)
-				continue
 			}
-			fmt.Printf("%s: %d package identifiers\n", zoneLabel(inst.Zone, inst.Name), len(res.Packages))
-			wrote++
 		}
 		return errors.Join(failed...)
 	})

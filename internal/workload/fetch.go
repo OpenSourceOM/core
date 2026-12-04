@@ -79,14 +79,14 @@ func BundleFile(ctx context.Context, client *http.Client, rawURL string) (string
 }
 
 // ReadBundle downloads a deployment package, walks it, and deletes the file.
-func ReadBundle(ctx context.Context, client *http.Client, rawURL string) ([]string, error) {
+func ReadBundle(ctx context.Context, client *http.Client, rawURL string) (Contents, error) {
 	if strings.TrimSpace(rawURL) == "" {
-		return nil, fmt.Errorf("deployment package URL is empty")
+		return Contents{}, fmt.Errorf("deployment package URL is empty")
 	}
 	path, err := BundleFile(ctx, client, rawURL)
 	if err != nil {
-		return nil, err
+		return Contents{}, err
 	}
 	defer os.Remove(path)
-	return WalkZip(path)
+	return ReadZip(path)
 }

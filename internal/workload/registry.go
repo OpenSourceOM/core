@@ -88,9 +88,22 @@ func NewRegistry() *Registry {
 
 // Packages fetches ref once and walks its layers.
 func (r *Registry) Packages(ctx context.Context, ref string) ([]string, error) {
-	parsed, err := ParseImageRef(ref)
+	contents, err := r.Read(ctx, ref)
 	if err != nil {
 		return nil, err
+	}
+	if len(contents.Packages) == 0 {
+		return nil, ErrNoPackages
+	}
+	return contents.Packages, nil
+}
+
+// Read fetches ref once and returns package identifiers and secret kind and path.
+// Layer bytes are discarded.
+func (r *Registry) Read(ctx context.Context, ref string) (Contents, error) {
+	parsed, err := ParseImageRef(ref)
+	if err != nil {
+		return Contents{}, err
 	}
 	if r == nil {
 		r = NewRegistry()
@@ -101,37 +114,37 @@ func (r *Registry) Packages(ctx context.Context, ref string) ([]string, error) {
 	}
 	user, pass, ok, err := r.credentials(ctx, parsed.Host)
 	if err != nil {
-		return nil, err
+		return Contents{}, err
 	}
 	manifest, err := r.fetchManifest(ctx, client, parsed, parsed.Reference, user, pass, ok)
 	if err != nil {
-		return nil, err
+		return Contents{}, err
 	}
 	if len(manifest.Manifests) > 0 && len(manifest.Layers) == 0 {
 		chosen, found := pickLinuxManifest(manifest.Manifests)
 		if !found {
-			return nil, fmt.Errorf("%s has no linux manifest", parsed.Familiar)
+			return Contents{}, fmt.Errorf("%s has no linux manifest", parsed.Familiar)
 		}
 		manifest, err = r.fetchManifest(ctx, client, parsed, chosen.Digest, user, pass, ok)
 		if err != nil {
-			return nil, err
+			return Contents{}, err
 		}
 	}
 	if len(manifest.Layers) == 0 {
-		return nil, ErrNoPackages
+		return Contents{}, ErrNoPackages
 	}
 	tree := newLayerTree()
 	for _, layer := range manifest.Layers {
 		if err := r.addLayer(ctx, client, parsed, layer, user, pass, ok, tree); err != nil {
-			return nil, fmt.Errorf("%s: %w", parsed.Familiar, err)
+			return Contents{}, fmt.Errorf("%s: %w", parsed.Familiar, err)
 		}
 	}
-	return tree.packages()
+	return tree.contents()
 }
 
 // ReadImage fetches ref with NewRegistry and walks its layers.
-func ReadImage(ctx context.Context, ref string) ([]string, error) {
-	return NewRegistry().Packages(ctx, ref)
+func ReadImage(ctx context.Context, ref string) (Contents, error) {
+	return NewRegistry().Read(ctx, ref)
 }
 
 func (r *Registry) credentials(ctx context.Context, host string) (string, string, bool, error) {

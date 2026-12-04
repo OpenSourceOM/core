@@ -50,6 +50,8 @@ type ImageResult struct {
 	BootImage
 	Packages    []string
 	Filesystems []string
+	Secrets     []workload.Secret
+	SecretsRead bool
 	Skipped     string
 }
 
@@ -76,6 +78,7 @@ type ImageScanner struct {
 	Timeout     time.Duration
 	Mount       func(ctx context.Context, device string) (root string, cleanup func() error, err error)
 	Walk        func(root string) ([]string, error)
+	Secrets     func(root string) ([]workload.Secret, error)
 	Filesystems func(root string) []string
 	OnStart     func(link, name string)
 
@@ -161,15 +164,17 @@ func (s *ImageScanner) scanImage(ctx context.Context, img BootImage, devices []s
 	}
 	defer func() { s.note(unmount()) }()
 
-	pkgs, err := s.Walk(root)
+	read, err := workload.ReadMounted(root, s.Walk, s.Secrets)
 	if err != nil {
-		if reason, ok := workload.Reason(err); ok {
-			res.Skipped = reason
-			return res, nil
-		}
 		return ImageResult{}, fmt.Errorf("%s: %w", imageLabel(img), err)
 	}
-	res.Packages = pkgs
+	res.Secrets = read.Secrets
+	res.SecretsRead = read.SecretsRead
+	if read.Skipped != "" {
+		res.Skipped = read.Skipped
+		return res, nil
+	}
+	res.Packages = read.Packages
 	res.Filesystems = workload.ReadFilesystems(s.Filesystems, root)
 	return res, nil
 }

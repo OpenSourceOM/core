@@ -29,7 +29,7 @@ var scanWorkloadAzureCmd = &cobra.Command{
 func workloadAzureLong() string {
 	return `Inventory packages on Linux OS disks in a production Azure subscription.
 
-Run it as root on an Azure VM in the scanner subscription, in the same region. AZURE_SUBSCRIPTION_ID is the production subscription. The grants are in deploy/connect/azure. The command snapshots each managed OS disk into the opensourceom-snapshots resource group, creates a disk from that snapshot in this VM's resource group and zone, attaches it, and mounts it read-only. It writes CPE 2.3 names and package URLs onto the workload node from om scan azure, then deletes the snapshot and the disk, including when a read fails. File contents stay off the graph.
+Run it as root on an Azure VM in the scanner subscription, in the same region. AZURE_SUBSCRIPTION_ID is the production subscription. The grants are in deploy/connect/azure. The command snapshots each managed OS disk into the opensourceom-snapshots resource group, creates a disk from that snapshot in this VM's resource group and zone, attaches it, and mounts it read-only. It writes CPE 2.3 names and package URLs onto the workload node from om scan azure, then deletes the snapshot and the disk, including when a read fails. File contents stay off the graph. A private key, AWS access key, GCP service account, or Azure storage key on that storage becomes a finding with its kind and path. The secret value is not stored.
 
 om scan azure stays a read-only API scan. A later om scan azure keeps packages already stored on the workload. Snapshots and disks are tagged opensourceom:scan=workload, which is how to find one left behind by a killed process. The copies cannot be exported.
 
@@ -87,6 +87,7 @@ func runScanWorkloadAzure(cmd *cobra.Command, args []string) error {
 		Timeout:     azureWorkloadTimeout,
 		Mount:       azurev.NewGuest().MountReadOnly,
 		Walk:        workload.Walk,
+		Secrets:     workload.ScanSecrets,
 		Filesystems: workload.SharedFilesystems,
 		OnStart: func(name, group string) {
 			fmt.Printf("%s: snapshotting the OS disk\n", group+"/"+name)
@@ -95,11 +96,11 @@ func runScanWorkloadAzure(cmd *cobra.Command, args []string) error {
 	wrote := 0
 	err = scanner.Scan(ctx, func(res azurev.Result) error {
 		label := groupLabel(res.ResourceGroup, res.Name)
+		nodeID := azurecol.WorkloadNodeID(cfg.AzureSubscriptionID, cfg.AzureLocation, res.Name)
 		if res.Skipped != "" {
 			fmt.Printf("%s: skipped (%s)\n", label, res.Skipped)
-			return nil
+			return storeSecrets(ctx, store, label, nodeID, workload.SecretSourceVolume, res.Secrets, res.SecretsRead)
 		}
-		nodeID := azurecol.WorkloadNodeID(cfg.AzureSubscriptionID, cfg.AzureLocation, res.Name)
 		if err := store.SetWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
 			return err
 		}
@@ -109,6 +110,9 @@ func runScanWorkloadAzure(cmd *cobra.Command, args []string) error {
 		fmt.Printf("%s: %d package identifiers\n", label, len(res.Packages))
 		if len(res.Filesystems) > 0 {
 			fmt.Printf("%s: %d shared filesystems\n", label, len(res.Filesystems))
+		}
+		if err := storeSecrets(ctx, store, label, nodeID, workload.SecretSourceVolume, res.Secrets, res.SecretsRead); err != nil {
+			return err
 		}
 		wrote++
 		return nil
