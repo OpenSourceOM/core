@@ -61,7 +61,7 @@ var scanWorkloadFunctionGCPCmd = &cobra.Command{
 func workloadFunctionAWSLong() string {
 	return `Inventory packages on Lambda functions in the current AWS account and region.
 
-The command lists functions in AWS_REGION, downloads each zip deployment package or reads the function's container image, and writes CPE 2.3 names and package URLs onto a workload for that function. It does not attach a volume and does not need to run as root. The package bytes are deleted after the walk. The presigned URL and the function's environment variables are not stored.
+The command lists functions in AWS_REGION, downloads each zip deployment package or reads the function's container image, and writes CPE 2.3 names and package URLs onto a workload for that function. It does not attach a volume and does not need to run as root. The package bytes are deleted after the walk. A private key, AWS access key, GCP service account, or Azure storage key in the bundle becomes a finding with its kind and path. The secret value is not stored. The presigned URL and the function's environment variables are not stored.
 
 A later om scan aws leaves the function workload and its packages in place. A full run of this command removes function workloads in this region that no longer exist. --function updates the named functions and leaves the others.
 
@@ -74,7 +74,7 @@ IAM actions:
 func workloadFunctionAzureLong() string {
 	return `Inventory packages on function apps in the current Azure subscription.
 
-The command lists function apps in AZURE_LOCATION. A WEBSITE_RUN_FROM_PACKAGE URL is downloaded. A function that runs from a container image is read as an image. Other app settings are not stored. It does not attach a volume and does not need to run as root. Package bytes are deleted after the walk.
+The command lists function apps in AZURE_LOCATION. A WEBSITE_RUN_FROM_PACKAGE URL is downloaded. A function that runs from a container image is read as an image. Other app settings are not stored. It does not attach a volume and does not need to run as root. Package bytes are deleted after the walk. A private key, AWS access key, GCP service account, or Azure storage key in the bundle becomes a finding with its kind and path. The secret value is not stored.
 
 A later om scan azure leaves the function workload and its packages in place. A full run of this command removes function workloads in this region that no longer exist. --function updates the named functions and leaves the others.
 
@@ -87,7 +87,7 @@ Azure RBAC actions:
 func workloadFunctionGCPLong() string {
 	return `Inventory packages on Cloud Functions in the current GCP project.
 
-The command lists functions in GCP_REGION. A source object in Cloud Storage is downloaded. A repository source is skipped. It does not attach a volume and does not need to run as root. Source bytes are deleted after the walk.
+The command lists functions in GCP_REGION. A source object in Cloud Storage is downloaded. A repository source is skipped. It does not attach a volume and does not need to run as root. Source bytes are deleted after the walk. A private key, AWS access key, GCP service account, or Azure storage key in the bundle becomes a finding with its kind and path. The secret value is not stored.
 
 A later om scan gcp leaves the function workload and its packages in place. A full run of this command removes function workloads in this region that no longer exist. --function updates the named functions and leaves the others.
 
@@ -140,19 +140,19 @@ func functionReaders(timeout time.Duration, gcs bool) workload.FunctionReaders {
 		timeout = 10 * time.Minute
 	}
 	readers := workload.FunctionReaders{
-		Zip: func(ctx context.Context, rawURL string) ([]string, error) {
+		Zip: func(ctx context.Context, rawURL string) (workload.Contents, error) {
 			ctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 			return workload.ReadBundle(ctx, nil, rawURL)
 		},
-		Image: func(ctx context.Context, ref string) ([]string, error) {
+		Image: func(ctx context.Context, ref string) (workload.Contents, error) {
 			ctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 			return workload.ReadImage(ctx, ref)
 		},
 	}
 	if gcs {
-		readers.Object = func(ctx context.Context, bucket, object string) ([]string, error) {
+		readers.Object = func(ctx context.Context, bucket, object string) (workload.Contents, error) {
 			ctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 			return gcpv.ReadObject(ctx, bucket, object)
@@ -187,6 +187,13 @@ func runFunctionScan(ctx context.Context, cfg config.Config, account, region str
 		err = store.ReplaceFunctionWorkloads(ctx, account, region, nodes)
 	} else if len(nodes) > 0 {
 		err = store.UpsertBatch(ctx, graph.Batch{Nodes: nodes})
+	}
+	if err == nil {
+		for _, result := range results {
+			if secretErr := storeSecrets(ctx, store, result.Label, result.Node.ID, workload.SecretSourceFunction, result.Secrets, result.SecretsRead); secretErr != nil {
+				err = errors.Join(err, secretErr)
+			}
+		}
 	}
 	fmt.Printf("Stored packages on %d workloads.\n", wrote)
 	return errors.Join(scanErr, err)

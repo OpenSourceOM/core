@@ -36,6 +36,9 @@ const (
 	PropWorkloadKind = "workload_kind"
 	// WorkloadKindFunction is the value om scan workload function writes.
 	WorkloadKindFunction = "function"
+	// FindingTypeSecret is a credential found on storage a package scan opened.
+	// The properties are the kind and the path. The secret value is not stored.
+	FindingTypeSecret = "secret"
 )
 
 type Node struct {

@@ -17,19 +17,53 @@ import (
 
 // WalkLayerTars applies image layers in order and returns CPE 2.3 names and
 // package URLs. It reads package databases, Maven jars, Python distributions,
-// and npm package.json files. Other file bytes are discarded.
+// and npm package.json files. Other file bytes are discarded after a secret match.
 func WalkLayerTars(layers []io.Reader) ([]string, error) {
+	tree, err := readTarTree(layers)
+	if err != nil {
+		return nil, err
+	}
+	return tree.packages()
+}
+
+// ReadLayerTars is WalkLayerTars plus secret kind and path. File bytes are discarded.
+func ReadLayerTars(layers []io.Reader) (Contents, error) {
+	tree, err := readTarTree(layers)
+	if err != nil {
+		return Contents{}, err
+	}
+	return tree.contents()
+}
+
+func readTarTree(layers []io.Reader) (*layerTree, error) {
 	tree := newLayerTree()
 	for _, layer := range layers {
 		if err := tree.addTar(layer); err != nil {
 			return nil, err
 		}
 	}
-	return tree.packages()
+	return tree, nil
 }
 
 // WalkZip reads a function bundle the same way WalkLayerTars reads one layer.
 func WalkZip(path string) ([]string, error) {
+	tree, err := readZipTree(path)
+	if err != nil {
+		return nil, err
+	}
+	return tree.packages()
+}
+
+// ReadZip is WalkZip plus secret kind and path. The bundle bytes are not returned.
+func ReadZip(path string) (Contents, error) {
+	tree, err := readZipTree(path)
+	if err != nil {
+		return Contents{}, err
+	}
+	return tree.contents()
+}
+
+func readZipTree(path string) (*layerTree, error) {
 	zr, err := zip.OpenReader(path)
 	if err != nil {
 		return nil, fmt.Errorf("read deployment package: %w", err)
@@ -57,19 +91,21 @@ func WalkZip(path string) ([]string, error) {
 			return nil, err
 		}
 	}
-	return tree.packages()
+	return tree, nil
 }
 
 type layerTree struct {
-	files map[string][]byte
-	langs map[string][]string
-	count int
+	files   map[string][]byte
+	langs   map[string][]string
+	secrets map[string]Secret
+	count   int
 }
 
 func newLayerTree() *layerTree {
 	return &layerTree{
-		files: map[string][]byte{},
-		langs: map[string][]string{},
+		files:   map[string][]byte{},
+		langs:   map[string][]string{},
+		secrets: map[string]Secret{},
 	}
 }
 
@@ -111,7 +147,17 @@ func (t *layerTree) add(name string, r io.Reader, size int64) error {
 		return nil
 	}
 	if !interesting(rel) {
-		return nil
+		if size > maxMetaBytes {
+			return nil
+		}
+		body, err := io.ReadAll(io.LimitReader(r, maxMetaBytes+1))
+		if err != nil {
+			return err
+		}
+		if int64(len(body)) > maxMetaBytes {
+			return nil
+		}
+		return t.noteSecrets(rel, body)
 	}
 	if t.count >= maxInterestingFile {
 		return fmt.Errorf("more than %d package files", maxInterestingFile)
@@ -154,6 +200,9 @@ func (t *layerTree) add(name string, r io.Reader, size int64) error {
 		t.count++
 		return nil
 	}
+	if err := t.noteSecrets(rel, body); err != nil {
+		return err
+	}
 	ids := languageIDsFromMeta(rel, body)
 	if len(ids) == 0 {
 		delete(t.langs, rel)
@@ -175,6 +224,15 @@ func (t *layerTree) copyLink(name, link string) {
 	}
 	if ids, ok := t.langs[target]; ok {
 		t.langs[rel] = ids
+	}
+	var copied []Secret
+	for _, secret := range t.secrets {
+		if secret.Path == target {
+			copied = append(copied, Secret{Kind: secret.Kind, Path: rel})
+		}
+	}
+	for _, secret := range copied {
+		t.secrets[secret.Kind+"\x00"+secret.Path] = secret
 	}
 }
 
@@ -199,12 +257,14 @@ func (t *layerTree) applyWhiteout(rel string) {
 	}
 	delete(t.files, target)
 	delete(t.langs, target)
+	t.dropSecrets(target)
 }
 
 func (t *layerTree) deletePrefix(prefix string) {
 	if prefix == "" {
 		t.files = map[string][]byte{}
 		t.langs = map[string][]string{}
+		t.secrets = map[string]Secret{}
 		return
 	}
 	for key := range t.files {
@@ -215,6 +275,11 @@ func (t *layerTree) deletePrefix(prefix string) {
 	for key := range t.langs {
 		if strings.HasPrefix(key, prefix) {
 			delete(t.langs, key)
+		}
+	}
+	for key, secret := range t.secrets {
+		if strings.HasPrefix(secret.Path, prefix) {
+			delete(t.secrets, key)
 		}
 	}
 }
@@ -263,6 +328,49 @@ func (t *layerTree) packages() ([]string, error) {
 		return nil, ErrNoPackages
 	}
 	return ids, nil
+}
+
+func (t *layerTree) contents() (Contents, error) {
+	ids, err := t.packages()
+	secrets := t.secretList()
+	if err != nil {
+		if err == ErrNoPackages {
+			return Contents{Secrets: secrets}, nil
+		}
+		return Contents{}, err
+	}
+	return Contents{Packages: ids, Secrets: secrets}, nil
+}
+
+func (t *layerTree) noteSecrets(rel string, body []byte) error {
+	for _, secret := range MatchSecrets(rel, body) {
+		key := secret.Kind + "\x00" + secret.Path
+		if _, ok := t.secrets[key]; ok {
+			continue
+		}
+		if len(t.secrets) >= maxSecrets {
+			return fmt.Errorf("more than %d secrets", maxSecrets)
+		}
+		t.secrets[key] = secret
+	}
+	return nil
+}
+
+func (t *layerTree) dropSecrets(path string) {
+	for key, secret := range t.secrets {
+		if secret.Path == path {
+			delete(t.secrets, key)
+		}
+	}
+}
+
+func (t *layerTree) secretList() []Secret {
+	out := make([]Secret, 0, len(t.secrets))
+	for _, secret := range t.secrets {
+		out = append(out, secret)
+	}
+	sortSecrets(out)
+	return out
 }
 
 func interesting(rel string) bool {

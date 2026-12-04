@@ -8,6 +8,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/gzip"
+	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
@@ -94,6 +95,49 @@ func TestWalkLayerTarsOpaqueWhiteout(t *testing.T) {
 	_, err := WalkLayerTars([]io.Reader{bytes.NewReader(first), bytes.NewReader(second)})
 	if err != ErrNoPackages {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestReadLayerTarsKeepsSecretKindAndDropsWhiteout(t *testing.T) {
+	first := tarLayer(t, map[string][]byte{
+		"home/app/.ssh/id_rsa": []byte(samplePEM),
+		"app/creds.env":        []byte("key=" + sampleAWS + "\n"),
+	})
+	second := tarLayer(t, map[string][]byte{
+		"home/app/.ssh/.wh.id_rsa": {},
+	})
+	got, err := ReadLayerTars([]io.Reader{bytes.NewReader(first), bytes.NewReader(second)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "bm90LWEtcmVhbC1rZXk") || strings.Contains(string(raw), sampleAWS) {
+		t.Fatalf("secret value stored: %s", raw)
+	}
+	if len(got.Packages) != 0 || len(got.Secrets) != 1 || got.Secrets[0].Kind != SecretAWSAccessKey || got.Secrets[0].Path != "app/creds.env" {
+		t.Fatalf("contents = %+v", got)
+	}
+}
+
+func TestReadZipReportsSecretWithoutPackages(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bundle.zip")
+	writeZip(t, path, map[string]string{
+		"id_rsa": samplePEM,
+	})
+	_, err := WalkZip(path)
+	if err != ErrNoPackages {
+		t.Fatalf("err = %v", err)
+	}
+	got, err := ReadZip(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Secrets) != 1 || got.Secrets[0].Kind != SecretPrivateKey || got.Secrets[0].Path != "id_rsa" {
+		t.Fatalf("contents = %+v", got)
 	}
 }
 

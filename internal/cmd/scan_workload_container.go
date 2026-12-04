@@ -26,7 +26,7 @@ var scanWorkloadContainerCmd = &cobra.Command{
 	Short: "Inventory packages in container image layers",
 	Long: `Inventory packages in container image layers already stored by om scan k8s.
 
-The command fetches each image once, walks the layers, and adds those CPE 2.3 names and package URLs to packages on every Kubernetes workload that lists the image. The images list stays. It does not attach a volume and does not need to run as root. Layer bytes are deleted after the walk. The graph stores package identifiers only.
+The command fetches each image once, walks the layers, and adds those CPE 2.3 names and package URLs to packages on every Kubernetes workload that lists the image. The images list stays. It does not attach a volume and does not need to run as root. Layer bytes are deleted after the walk. The graph stores package identifiers only. A private key, AWS access key, GCP service account, or Azure storage key in a layer becomes a finding with its kind and path. The secret value is not stored.
 
 Registry credentials stay in the operator environment. A private registry uses an auth entry in the docker config (DOCKER_CONFIG, or ~/.docker/config.json). Credential helpers in that file are not run. An ECR registry uses the AWS credential chain, which needs ecr:GetAuthorizationToken. The token is not stored. Public images need no credentials.
 
@@ -92,7 +92,7 @@ func runScanWorkloadContainer(cmd *cobra.Command, args []string) error {
 	for _, ref := range refs {
 		fmt.Printf("%s: reading image layers\n", ref)
 		ictx, cancel := context.WithTimeout(ctx, timeout)
-		packages, err := registry.Packages(ictx, ref)
+		contents, err := registry.Read(ictx, ref)
 		cancel()
 		if err != nil {
 			if reason, ok := workload.Reason(err); ok {
@@ -104,12 +104,18 @@ func runScanWorkloadContainer(cmd *cobra.Command, args []string) error {
 			continue
 		}
 		for _, item := range byImage[ref] {
-			if err := store.MergeWorkloadPackages(ctx, item.id, packages); err != nil {
-				failed = append(failed, err)
-				continue
+			label := workloadLabel(item.id, item.name)
+			if len(contents.Packages) > 0 {
+				if err := store.MergeWorkloadPackages(ctx, item.id, contents.Packages); err != nil {
+					failed = append(failed, err)
+					continue
+				}
+				fmt.Printf("%s: %d package identifiers\n", label, len(contents.Packages))
+				wrote++
 			}
-			fmt.Printf("%s: %d package identifiers\n", workloadLabel(item.id, item.name), len(packages))
-			wrote++
+			if err := storeSecrets(ctx, store, label, item.id, workload.SecretSourceContainer(ref), contents.Secrets, true); err != nil {
+				failed = append(failed, err)
+			}
 		}
 	}
 	fmt.Printf("Stored packages on %d workloads.\n", wrote)

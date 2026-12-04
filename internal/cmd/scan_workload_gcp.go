@@ -29,7 +29,7 @@ var scanWorkloadGCPCmd = &cobra.Command{
 func workloadGCPLong() string {
 	return `Inventory packages on Linux boot disks in a production GCP project.
 
-Run it as root on a GCE instance in the scanner project, in the same region. GCP_PROJECT_ID is the production project. The grants are in deploy/connect/gcp. The command snapshots each persistent boot disk in this instance's region, creates a disk from that snapshot in this instance's zone, attaches it read-only, and mounts it read-only. It writes CPE 2.3 names and package URLs onto the workload node from om scan gcp, then deletes the snapshot and the disk, including when a read fails. File contents stay off the graph.
+Run it as root on a GCE instance in the scanner project, in the same region. GCP_PROJECT_ID is the production project. The grants are in deploy/connect/gcp. The command snapshots each persistent boot disk in this instance's region, creates a disk from that snapshot in this instance's zone, attaches it read-only, and mounts it read-only. It writes CPE 2.3 names and package URLs onto the workload node from om scan gcp, then deletes the snapshot and the disk, including when a read fails. File contents stay off the graph. A private key, AWS access key, GCP service account, or Azure storage key on that storage becomes a finding with its kind and path. The secret value is not stored.
 
 om scan gcp stays a read-only API scan. A later om scan gcp keeps packages already stored on the workload. Snapshots and disks are labeled opensourceom-scan=workload, which is how to find one left behind by a killed process. Label keys cannot contain a colon.
 
@@ -86,6 +86,7 @@ func runScanWorkloadGCP(cmd *cobra.Command, args []string) error {
 		Timeout:     gcpWorkloadTimeout,
 		Mount:       gcpv.NewGuest().MountReadOnly,
 		Walk:        workload.Walk,
+		Secrets:     workload.ScanSecrets,
 		Filesystems: workload.SharedFilesystems,
 		OnStart: func(name, zone string) {
 			fmt.Printf("%s: snapshotting the boot disk\n", zone+"/"+name)
@@ -94,11 +95,11 @@ func runScanWorkloadGCP(cmd *cobra.Command, args []string) error {
 	wrote := 0
 	err = scanner.Scan(ctx, func(res gcpv.Result) error {
 		label := zoneLabel(res.Zone, res.Name)
+		nodeID := gcpcol.WorkloadNodeID(cfg.GCPProjectID, res.Zone, res.Name)
 		if res.Skipped != "" {
 			fmt.Printf("%s: skipped (%s)\n", label, res.Skipped)
-			return nil
+			return storeSecrets(ctx, store, label, nodeID, workload.SecretSourceVolume, res.Secrets, res.SecretsRead)
 		}
-		nodeID := gcpcol.WorkloadNodeID(cfg.GCPProjectID, res.Zone, res.Name)
 		if err := store.SetWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
 			return err
 		}
@@ -108,6 +109,9 @@ func runScanWorkloadGCP(cmd *cobra.Command, args []string) error {
 		fmt.Printf("%s: %d package identifiers\n", label, len(res.Packages))
 		if len(res.Filesystems) > 0 {
 			fmt.Printf("%s: %d shared filesystems\n", label, len(res.Filesystems))
+		}
+		if err := storeSecrets(ctx, store, label, nodeID, workload.SecretSourceVolume, res.Secrets, res.SecretsRead); err != nil {
+			return err
 		}
 		wrote++
 		return nil

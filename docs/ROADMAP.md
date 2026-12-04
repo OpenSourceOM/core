@@ -88,9 +88,11 @@ Object bodies and database rows stay out. They are customer data, not the instal
 
 Phase 5 starts after a Phase 4 reader has opened that storage. A secret pattern or a malware signature found there becomes a finding on the same workload. The graph stores the kind and the path. It does not store the secret or the file. The finding then ranks with the other findings on an internet-reachable workload.
 
+`om scan workload` records a private key, an AWS access key, a GCP service account, or an Azure storage key found on a root volume, boot image, container layer, function bundle, or shared filesystem it already opened. The finding is `finding_type` `secret`, with `secret_kind` and `path`. A later `om rules run` ranks it the same way it ranks any other finding on an internet-reachable workload that can reach a datastore. See [ADR 013](./adr/013-workload-secrets.md).
+
 The path, in order:
 
-- [ ] **Secrets** — kind and path only — [#107](https://github.com/OpenSourceOM/core/issues/107)
+- [x] **Secrets** — kind and path only — [#107](https://github.com/OpenSourceOM/core/issues/107)
 - [ ] **Malware** — signature name and path only — [#108](https://github.com/OpenSourceOM/core/issues/108)
 
 Object bodies and database rows stay out of this phase as well.

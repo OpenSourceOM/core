@@ -21,7 +21,7 @@ OpenSourceOM Core is the platform behind [opensourceom.org](https://opensourceom
 
 Traditional scanners flood you with CVEs and misconfigurations. OpenSourceOM connects the dots — showing which findings sit on paths from the internet to your sensitive data and privileged identities.
 
-> **Status:** Phase 3 has shipped. Phase 4's ordered path has shipped: `om scan workload` inventories Linux root volumes, boot images, container layers, function bundles, and shared filesystems. Phase 5 (secret and malware findings on that storage) is open. Further rule packs ([#10](https://github.com/OpenSourceOM/core/issues/10)) and gaps in those readers stay open beside the phases. See the [roadmap](./docs/ROADMAP.md).
+> **Status:** Phase 3 has shipped. Phase 4's ordered path has shipped: `om scan workload` inventories Linux root volumes, boot images, container layers, function bundles, and shared filesystems. That scan also records a secret finding (kind and path only) on the same storage. Malware findings on that storage stay open. Further rule packs ([#10](https://github.com/OpenSourceOM/core/issues/10)) and gaps in those readers stay open beside the phases. See the [roadmap](./docs/ROADMAP.md).
 
 ## Why this exists
 
@@ -205,7 +205,7 @@ Full documentation: [opensourceom.org](https://opensourceom.org) (docs at [opens
 | **2** | CSPM rules, blast radius, K8s connector, exports |
 | **3** | Plugin SDK, Helm, embedded rule pack, demo graph, inventory-backed CVEs, crown-jewel datastores, attack-path findings, and cloud audit context (CloudTrail, Activity Log, Admin Activity). Shipped. |
 | **4** | Package inventory from persistent workload storage. Linux root volumes, boot images, container layers, function bundles, and shared filesystems ship with `om scan workload`. |
-| **5** | Secret and malware findings on storage Phase 4 already opens. Kind and path only. Open. |
+| **5** | Secret and malware findings on storage Phase 4 already opens. Secret findings (kind and path only) ship with `om scan workload`. Malware is open. |
 
 Details: [docs/ROADMAP.md](./docs/ROADMAP.md)
 
