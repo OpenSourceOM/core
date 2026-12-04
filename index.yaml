@@ -1,0 +1,42 @@
+apiVersion: v1
+entries:
+  opensourceom:
+  - annotations:
+      artifacthub.io/category: security
+      artifacthub.io/changes: |
+        - kind: added
+          description: Self-hosted API, optional Postgres, and optional scheduled AWS, Azure, GCP, and Kubernetes collectors.
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: source
+          url: https://github.com/OpenSourceOM/core
+        - name: support
+          url: https://github.com/OpenSourceOM/core/issues
+        - name: docs
+          url: https://opensourceom.org/docs/kubernetes/
+    apiVersion: v2
+    appVersion: 0.7.0
+    created: "2026-12-04T21:37:55.604783512Z"
+    description: Self-hosted OpenSourceOM Core API, optional Postgres, and optional
+      scheduled collectors
+    digest: 2d7e71c8ca3225db9c3c44bf0532f77f272255d9667809fb0d6994076855dcb3
+    home: https://opensourceom.org
+    icon: https://opensourceom.org/favicon.svg
+    keywords:
+    - security
+    - cloud-security
+    - cspm
+    - self-hosted
+    - kubernetes
+    maintainers:
+    - email: contact@opensourceom.org
+      name: OpenSourceOM
+      url: https://opensourceom.org
+    name: opensourceom
+    sources:
+    - https://github.com/OpenSourceOM/core
+    type: application
+    urls:
+    - https://github.com/OpenSourceOM/core/releases/download/opensourceom-0.7.0/opensourceom-0.7.0.tgz
+    version: 0.7.0
+generated: "2026-12-04T21:37:55.60478738Z"
