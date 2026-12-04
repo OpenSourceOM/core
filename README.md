@@ -121,6 +121,10 @@ go build -o example-collector ./examples/collector
 ./om rules list
 ./om rules run
 
+# Rescore a Prowler JSON-OCSF report onto resources om scan aws already stored.
+# S3 buckets, EC2 instances, IAM users, and IAM roles attach. Other FAILs are counted and skipped.
+./om import prowler output/*.ocsf.json
+
 # Identity blast radius
 ./om identity blast-radius --name AdminRole
 
@@ -135,6 +139,8 @@ go build -o example-collector ./examples/collector
 # Open the web console (click identities for blast radius)
 open http://localhost:8080
 ```
+
+`om import prowler` reads a Prowler JSON-OCSF file and rescores FAIL findings for S3, EC2, IAM users, and IAM roles onto that AWS scan. Other resources are counted and skipped. Details are in [docs/prowler.md](./docs/prowler.md).
 
 The API image compiles `github.com/aws/aws-sdk-go-v2/service/ec2`. Give Docker at least 6 GiB of RAM.
 

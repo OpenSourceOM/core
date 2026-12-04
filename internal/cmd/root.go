@@ -22,6 +22,7 @@ func Execute() error {
 	rootCmd.AddCommand(connectCmd)
 	rootCmd.AddCommand(enrichCmd)
 	rootCmd.AddCommand(rulesCmd)
+	rootCmd.AddCommand(importCmd)
 	rootCmd.AddCommand(identityCmd)
 	rootCmd.AddCommand(exportCmd)
 	rootCmd.AddCommand(graphCmd)
