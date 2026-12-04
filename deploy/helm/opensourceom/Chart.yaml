@@ -6,3 +6,30 @@ description: Self-hosted OpenSourceOM Core API, optional Postgres, and optional 
 type: application
 version: 0.7.0
 appVersion: "0.7.0"
+home: https://opensourceom.org
+icon: https://opensourceom.org/favicon.svg
+keywords:
+  - security
+  - cloud-security
+  - cspm
+  - self-hosted
+  - kubernetes
+sources:
+  - https://github.com/OpenSourceOM/core
+maintainers:
+  - name: OpenSourceOM
+    email: contact@opensourceom.org
+    url: https://opensourceom.org
+annotations:
+  artifacthub.io/category: security
+  artifacthub.io/license: Apache-2.0
+  artifacthub.io/links: |
+    - name: source
+      url: https://github.com/OpenSourceOM/core
+    - name: support
+      url: https://github.com/OpenSourceOM/core/issues
+    - name: docs
+      url: https://opensourceom.org/docs/kubernetes/
+  artifacthub.io/changes: |
+    - kind: added
+      description: Self-hosted API, optional Postgres, and optional scheduled AWS, Azure, GCP, and Kubernetes collectors.
