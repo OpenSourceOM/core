@@ -161,6 +161,26 @@ func TestAttackPathCombinationIgnoresAttackPathFindings(t *testing.T) {
 	}
 }
 
+func TestAttackPathCombinationIgnoresProwlerFindings(t *testing.T) {
+	ctx := context.Background()
+	store := openQueryFixture(t)
+	batch := attackPathIdentityBatch()
+	batch.Nodes[len(batch.Nodes)-1].Properties = map[string]any{
+		"finding_type": graph.FindingTypeProwler,
+		"source":       "prowler",
+	}
+	if err := store.UpsertBatch(ctx, batch); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	combos, err := store.ListAttackPathCombinations(ctx)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(combos) != 0 {
+		t.Fatalf("combinations = %d, want none from a prowler finding", len(combos))
+	}
+}
+
 const (
 	attackPathSG             = "aws:111122223333:us-east-1:network:sg-web"
 	attackPathWeb            = "aws:111122223333:us-east-1:workload:web"
