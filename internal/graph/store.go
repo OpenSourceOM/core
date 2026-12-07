@@ -330,6 +330,26 @@ func (s *Store) DeleteStaleRuleFindings(ctx context.Context, ruleID string, keep
 	return err
 }
 
+// DeleteStaleProwlerFindings removes imported Prowler findings for the given
+// accounts whose ids are not in keepIDs. Other finding types stay. An empty
+// account list deletes nothing.
+func (s *Store) DeleteStaleProwlerFindings(ctx context.Context, accountIDs, keepIDs []string) error {
+	if len(accountIDs) == 0 {
+		return nil
+	}
+	if keepIDs == nil {
+		keepIDs = []string{}
+	}
+	_, err := s.pool.Exec(ctx, `
+		DELETE FROM nodes
+		WHERE type = $1
+		  AND properties->>'finding_type' = $2
+		  AND account_id = ANY($3::text[])
+		  AND NOT (id = ANY($4::text[]))
+	`, NodeFinding, FindingTypeProwler, accountIDs, keepIDs)
+	return err
+}
+
 func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	var stats Stats
 	stats.ByType = map[string]int{}

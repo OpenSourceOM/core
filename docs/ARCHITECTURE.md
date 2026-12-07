@@ -41,7 +41,8 @@ SPDX-License-Identifier: Apache-2.0
 | **CVE enrichment** | `internal/enrichment/` | Match workload packages and images, then NVD or a catalog for CVSS |
 | **Exports** | `internal/export/` | SIEM JSONL, Slack webhooks, Jira issues |
 | **API** | `internal/api/` | REST + embedded console at `/`; personal token or console session on `/v1` except health |
-| **CLI** | `cmd/om/`, `internal/cmd/` | `migrate`, `serve`, `scan`, `rules`, `identity`, `export`, … |
+| **Prowler import** | `internal/prowler/` | `om import prowler` rescores AWS FAIL findings for S3, EC2, and IAM onto inventory `om scan aws` already stored. See [Prowler](./prowler.md). |
+| **CLI** | `cmd/om/`, `internal/cmd/` | `migrate`, `serve`, `scan`, `import`, `rules`, `identity`, `export`, … |
 | **Helm** | `deploy/helm/opensourceom/` | API, optional Postgres, optional scheduled collectors |
 | **Cloud connect** | `deploy/connect/`, `internal/connect/` | Console wizard for the read-only inventory grant and the scanner/production stacks. No access keys |
 
@@ -51,7 +52,7 @@ SPDX-License-Identifier: Apache-2.0
 
 **Edge types:** `REACHABLE`, `ASSUMES`, `CAN_ACCESS`, `AFFECTS`, `VIOLATES`
 
-Findings link to affected resources via `VIOLATES` edges. CSPM and CVE findings share the same `Finding` node type but use `finding_type` and `rule_id` / `cve_id` properties for provenance.
+Findings link to affected resources via `VIOLATES` edges. CSPM, CVE, and imported Prowler findings share the same `Finding` node type but use `finding_type` and `rule_id` / `cve_id` / `check_id` properties for provenance.
 
 See [ADR 001](./adr/001-graph-schema-v0.md), [ADR 002](./adr/002-phase1-findings-ui.md), [ADR 003](./adr/003-phase2-cspm-rbac.md), [ADR 004](./adr/004-collector-plugin-sdk.md), [ADR 005](./adr/005-console-admins.md), [ADR 006](./adr/006-aws-root-volume-packages.md), [ADR 007](./adr/007-azure-gce-root-volume-packages.md), [ADR 008](./adr/008-boot-image-packages.md), [ADR 009](./adr/009-scanner-account.md), [ADR 010](./adr/010-console-cloud-connect.md), and [ADR 011](./adr/011-container-function-packages.md).
 

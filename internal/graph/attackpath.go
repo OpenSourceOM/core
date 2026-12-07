@@ -10,6 +10,10 @@ import "context"
 // another attack-path finding.
 const FindingTypeAttackPath = "attack_path"
 
+// FindingTypeProwler is an imported Prowler FAIL. The import scores it from
+// the graph. It is not a source for an attack-path finding.
+const FindingTypeProwler = "prowler"
+
 // AttackPathCombination is one existing finding on an internet-reachable
 // workload, paired with a datastore that workload can reach.
 type AttackPathCombination struct {
@@ -26,7 +30,7 @@ type AttackPathCombination struct {
 // that has CAN_ACCESS. Path is the shortest REACHABLE walk from the internet
 // to the workload, then that access hop. When both hops reach the same
 // datastore, the shorter path is kept. Findings whose finding_type is
-// attack_path are not sources. Sensitivity is not a filter.
+// attack_path or prowler are not sources. Sensitivity is not a filter.
 func (s *Store) ListAttackPathCombinations(ctx context.Context) ([]AttackPathCombination, error) {
 	rows, err := s.pool.Query(ctx, `
 		WITH RECURSIVE reach AS (
@@ -66,7 +70,7 @@ func (s *Store) ListAttackPathCombinations(ctx context.Context) ([]AttackPathCom
 			FROM workload_path wp
 			INNER JOIN edges v ON v.target_id = wp.node_id AND v.type = $5
 			INNER JOIN nodes f ON f.id = v.source_id AND f.type = $6
-				AND COALESCE(f.properties->>'finding_type', '') <> $11
+				AND COALESCE(f.properties->>'finding_type', '') NOT IN ($11, $12)
 			INNER JOIN edges a ON a.source_id = wp.node_id AND a.type = $7
 			INNER JOIN nodes d ON d.id = a.target_id AND d.type = $8
 			WHERE NOT (d.id = ANY (wp.node_ids))
@@ -81,7 +85,7 @@ func (s *Store) ListAttackPathCombinations(ctx context.Context) ([]AttackPathCom
 			FROM workload_path wp
 			INNER JOIN edges v ON v.target_id = wp.node_id AND v.type = $5
 			INNER JOIN nodes f ON f.id = v.source_id AND f.type = $6
-				AND COALESCE(f.properties->>'finding_type', '') <> $11
+				AND COALESCE(f.properties->>'finding_type', '') NOT IN ($11, $12)
 			INNER JOIN edges assumes ON assumes.source_id = wp.node_id AND assumes.type = $9
 			INNER JOIN nodes i ON i.id = assumes.target_id AND i.type = $10
 			INNER JOIN edges a ON a.source_id = i.id AND a.type = $7
@@ -95,7 +99,7 @@ func (s *Store) ListAttackPathCombinations(ctx context.Context) ([]AttackPathCom
 		ORDER BY finding_id, datastore_id, cardinality(path), path
 	`, InternetNodeID, EdgeReachable, internetDatastoreDepth, NodeWorkload,
 		EdgeViolates, NodeFinding, EdgeCanAccess, NodeDatastore, EdgeAssumes, NodeIdentity,
-		FindingTypeAttackPath)
+		FindingTypeAttackPath, FindingTypeProwler)
 	if err != nil {
 		return nil, err
 	}
