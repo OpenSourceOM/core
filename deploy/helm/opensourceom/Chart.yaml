@@ -4,8 +4,8 @@ apiVersion: v2
 name: opensourceom
 description: Self-hosted OpenSourceOM Core API, optional Postgres, and optional scheduled collectors
 type: application
-version: 0.7.1
-appVersion: "0.7.0"
+version: 0.7.2
+appVersion: "0.7.1"
 home: https://opensourceom.org
 icon: https://opensourceom.org/favicon.svg
 keywords:
@@ -32,4 +32,4 @@ annotations:
       url: https://opensourceom.org/docs/kubernetes/
   artifacthub.io/changes: |
     - kind: changed
-      description: Publish the Artifact Hub repository ID so the chart repository can be verified.
+      description: Deploy the 0.7.1 application image, including Prowler finding import and secret findings.
