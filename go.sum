@@ -74,8 +74,8 @@ github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15 h1:g2qcH0dUfjjigOI+HQ
 github.com/aws/aws-sdk-go-v2/internal/endpoints/v2 v2.8.15/go.mod h1:yGE7vsxRwTs6YBSYcE1j/KNA7EmAGEgBX+TAH0AAvk0=
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.10 h1:iytL6kFchhbCWWEfLzMGq1+yRecF7+BOXnp70J9zNRM=
 github.com/aws/aws-sdk-go-v2/internal/v4a v1.5.10/go.mod h1:OaBcfeWMHPSyFqiHL/KN1zVIricTvYDNiO4XhR781eM=
-github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.13 h1:0Eohou9DEK6s1JjZnhfTWSYjRCvDH+KdJKS4SKbV+HU=
-github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.13/go.mod h1:OqQeF9m+3Z8jvuUXrX1gid/ZHQXCwAxMH7U8eKskr1c=
+github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.15 h1:u9OIto7TbRP+w+uBTBHC6uPikx2SMf+7lFV1hUjoE3c=
+github.com/aws/aws-sdk-go-v2/service/cloudtrail v1.65.15/go.mod h1:vHBVnRBszUt0AgzerqZmoIKjZLOwWNprVfko9XZMxwI=
 github.com/aws/aws-sdk-go-v2/service/ec2 v1.350.2 h1:JohP9To4S31937ChcN87LOGGHWcv/lQ8B96XKUbmV30=
 github.com/aws/aws-sdk-go-v2/service/ec2 v1.350.2/go.mod h1:JbB+shRXmk18Y4V+GnOzGWFkIjA8ZfGSgtPUgs4X+7E=
 github.com/aws/aws-sdk-go-v2/service/ecr v1.67.0 h1:diXYaM5vgoy4xeHgY4Q0cAwCCwKx+cvFdjR23eKGXJk=
