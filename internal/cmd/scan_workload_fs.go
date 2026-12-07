@@ -62,7 +62,7 @@ func workloadFSAWSLong() string {
 
 Run it as root on an EC2 instance in the account being scanned, in a VPC that already has a mount target. Run "om scan workload aws" first. That command records EFS mounts from fstab and systemd units. This command mounts each filesystem once, read-only, and adds CPE 2.3 names and package URLs to every workload that lists it. Packages already stored stay. A later root-volume scan replaces packages, so run this command again after that.
 
-A filesystem with no mount target in this VPC is skipped. This command does not create one. File contents stay off the graph.
+A filesystem with no mount target in this VPC is skipped. This command does not create one. File contents stay off the graph. A private key, AWS access key, GCP service account, or Azure storage key on that storage becomes a finding with its kind and path. The secret value is not stored.
 
 IAM actions:
   ` + strings.Join(awsv.FilesystemPermissions, "\n  ")
@@ -73,7 +73,7 @@ func workloadFSAzureLong() string {
 
 Run it as root on an Azure VM in the subscription being scanned, on a network that can already reach the share. Run "om scan workload azure" first. An NFS share is mounted read-only. An SMB share needs --cifs-credentials, a file mount can read. That path is not stored. This command does not create a private endpoint.
 
-A later root-volume scan replaces packages, so run this command again after that. File contents stay off the graph.
+A later root-volume scan replaces packages, so run this command again after that. File contents stay off the graph. A private key, AWS access key, GCP service account, or Azure storage key on that storage becomes a finding with its kind and path. The secret value is not stored.
 
 Azure RBAC actions:
   ` + strings.Join(azurev.FilesystemPermissions, "\n  ")
@@ -84,7 +84,7 @@ func workloadFSGCPLong() string {
 
 Run it as root on a GCE instance in the project being scanned, on the VPC the instance is already authorized for. Run "om scan workload gcp" first. A Filestore instance on another VPC is skipped. This command does not add a network.
 
-A later root-volume scan replaces packages, so run this command again after that. File contents stay off the graph.
+A later root-volume scan replaces packages, so run this command again after that. File contents stay off the graph. A private key, AWS access key, GCP service account, or Azure storage key on that storage becomes a finding with its kind and path. The secret value is not stored.
 
 IAM permissions:
   ` + strings.Join(gcpv.FilesystemPermissions, "\n  ")
@@ -119,10 +119,11 @@ func runScanWorkloadFSAWS(cmd *cobra.Command, args []string) error {
 	scanner.Timeout = awsFSTimeout
 	scanner.Mount = workload.MountReadOnlyNFS
 	scanner.Walk = workload.WalkFS
+	scanner.Secrets = workload.ScanSecrets
 	scanner.OnStart = func(ref string) { fmt.Printf("%s: mounting\n", ref) }
 	wrote := 0
 	err = scanner.Scan(ctx, uses, func(res awsv.FilesystemResult) error {
-		n, err := mergeFilesystemPackages(ctx, store, res.Ref, res.Skipped, res.WorkloadIDs, res.Packages)
+		n, err := mergeFilesystemPackages(ctx, store, res.Ref, res.Skipped, res.WorkloadIDs, res.Packages, res.Secrets, res.SecretsRead)
 		wrote += n
 		return err
 	})
@@ -163,10 +164,11 @@ func runScanWorkloadFSAzure(cmd *cobra.Command, args []string) error {
 	scanner.MountNFS = workload.MountReadOnlyNFS
 	scanner.MountCIFS = workload.MountReadOnlyCIFS
 	scanner.Walk = workload.WalkFS
+	scanner.Secrets = workload.ScanSecrets
 	scanner.OnStart = func(ref string) { fmt.Printf("%s: mounting\n", ref) }
 	wrote := 0
 	err = scanner.Scan(ctx, uses, func(res azurev.FilesystemResult) error {
-		n, err := mergeFilesystemPackages(ctx, store, res.Ref, res.Skipped, res.WorkloadIDs, res.Packages)
+		n, err := mergeFilesystemPackages(ctx, store, res.Ref, res.Skipped, res.WorkloadIDs, res.Packages, res.Secrets, res.SecretsRead)
 		wrote += n
 		return err
 	})
@@ -212,10 +214,11 @@ func runScanWorkloadFSGCP(cmd *cobra.Command, args []string) error {
 	scanner.Timeout = gcpFSTimeout
 	scanner.Mount = workload.MountReadOnlyNFS
 	scanner.Walk = workload.WalkFS
+	scanner.Secrets = workload.ScanSecrets
 	scanner.OnStart = func(ref string) { fmt.Printf("%s: mounting\n", ref) }
 	wrote := 0
 	err = scanner.Scan(ctx, uses, func(res gcpv.FilesystemResult) error {
-		n, err := mergeFilesystemPackages(ctx, store, res.Ref, res.Skipped, res.WorkloadIDs, res.Packages)
+		n, err := mergeFilesystemPackages(ctx, store, res.Ref, res.Skipped, res.WorkloadIDs, res.Packages, res.Secrets, res.SecretsRead)
 		wrote += n
 		return err
 	})
@@ -245,20 +248,24 @@ func loadFilesystemUses(ctx context.Context, cfg config.Config, accountID, regio
 	return store, uses, nil
 }
 
-func mergeFilesystemPackages(ctx context.Context, store *graph.Store, ref, skipped string, ids, packages []string) (int, error) {
+func mergeFilesystemPackages(ctx context.Context, store *graph.Store, ref, skipped string, ids, packages []string, secrets []workload.Secret, read bool) (int, error) {
 	if skipped != "" {
 		fmt.Printf("%s: skipped (%s)\n", ref, skipped)
-		return 0, nil
 	}
 	var failed []error
 	wrote := 0
 	for _, id := range ids {
-		if err := store.MergeWorkloadPackages(ctx, id, packages); err != nil {
-			failed = append(failed, err)
-			continue
+		if skipped == "" {
+			if err := store.MergeWorkloadPackages(ctx, id, packages); err != nil {
+				failed = append(failed, err)
+				continue
+			}
+			fmt.Printf("%s: %d package identifiers on %s\n", ref, len(packages), id)
+			wrote++
 		}
-		fmt.Printf("%s: %d package identifiers on %s\n", ref, len(packages), id)
-		wrote++
+		if err := storeSecrets(ctx, store, id, id, workload.SecretSourceFilesystem(ref), secrets, read); err != nil {
+			failed = append(failed, err)
+		}
 	}
 	return wrote, errors.Join(failed...)
 }

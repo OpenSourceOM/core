@@ -30,6 +30,8 @@ var FilesystemPermissions = []string{
 type FilesystemResult struct {
 	Ref         string
 	Packages    []string
+	Secrets     []workload.Secret
+	SecretsRead bool
 	WorkloadIDs []string
 	Names       []string
 	Skipped     string
@@ -54,6 +56,7 @@ type FilesystemScanner struct {
 	Timeout time.Duration
 	Mount   func(ctx context.Context, source string) (root string, cleanup func() error, err error)
 	Walk    func(root string) ([]string, error)
+	Secrets func(root string) ([]workload.Secret, error)
 	OnStart func(ref string)
 }
 
@@ -138,15 +141,17 @@ func (s *FilesystemScanner) scanOne(ctx context.Context, ref, vpc string, uses [
 		return FilesystemResult{}, fmt.Errorf("%s: %w", ref, err)
 	}
 	defer cleanup()
-	pkgs, err := s.Walk(root)
+	read, err := workload.ReadMounted(root, s.Walk, s.Secrets)
 	if err != nil {
-		if reason, ok := workload.Reason(err); ok {
-			res.Skipped = reason
-			return res, nil
-		}
 		return FilesystemResult{}, fmt.Errorf("%s: %w", ref, err)
 	}
-	res.Packages = pkgs
+	res.Secrets = read.Secrets
+	res.SecretsRead = read.SecretsRead
+	if read.Skipped != "" {
+		res.Skipped = read.Skipped
+		return res, nil
+	}
+	res.Packages = read.Packages
 	return res, nil
 }
 

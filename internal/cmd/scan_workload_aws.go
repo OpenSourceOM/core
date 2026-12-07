@@ -30,7 +30,7 @@ var scanWorkloadAWSCmd = &cobra.Command{
 func workloadAWSLong() string {
 	return `Inventory packages on Linux root volumes in a production AWS account.
 
-Run it as root on an EC2 instance in the scanner account, in the same region. Pass --snapshot-role and --external-id for the role deploy/connect/aws creates in the production account. The command assumes that role, snapshots each root volume, and shares the snapshot with the scanner account. The worker copies it, creates a volume in this instance's availability zone, attaches it, and mounts it read-only. It writes CPE 2.3 names and package URLs onto the workload node from om scan aws, then deletes the copy and the source snapshot, including when a read fails. File contents stay off the graph.
+Run it as root on an EC2 instance in the scanner account, in the same region. Pass --snapshot-role and --external-id for the role deploy/connect/aws creates in the production account. The command assumes that role, snapshots each root volume, and shares the snapshot with the scanner account. The worker copies it, creates a volume in this instance's availability zone, attaches it, and mounts it read-only. It writes CPE 2.3 names and package URLs onto the workload node from om scan aws, then deletes the copy and the source snapshot, including when a read fails. File contents stay off the graph. A private key, AWS access key, GCP service account, or Azure storage key on that storage becomes a finding with its kind and path. The secret value is not stored.
 
 An encrypted volume needs --kms-key, a key in the scanner account. The production key policy has to allow the scanner role to decrypt. om scan aws stays a read-only API scan. A later om scan aws keeps packages already stored on the workload. Snapshots and volumes are tagged opensourceom:scan=workload, which is how to find one left behind by a killed process.
 
@@ -78,6 +78,7 @@ func runScanWorkloadAWS(cmd *cobra.Command, args []string) error {
 		Timeout:     awsWorkloadTimeout,
 		Mount:       awsv.NewGuest().MountReadOnly,
 		Walk:        workload.Walk,
+		Secrets:     workload.ScanSecrets,
 		Filesystems: workload.SharedFilesystems,
 		OnStart: func(instanceID, name string) {
 			fmt.Printf("%s: snapshotting the root volume\n", workloadLabel(instanceID, name))
@@ -86,11 +87,11 @@ func runScanWorkloadAWS(cmd *cobra.Command, args []string) error {
 	wrote := 0
 	err = scanner.Scan(ctx, func(res awsv.Result) error {
 		label := workloadLabel(res.InstanceID, res.Name)
+		nodeID := awscol.WorkloadNodeID(prodAccount, cfg.AWSRegion, res.InstanceID)
 		if res.Skipped != "" {
 			fmt.Printf("%s: skipped (%s)\n", label, res.Skipped)
-			return nil
+			return storeSecrets(ctx, store, label, nodeID, workload.SecretSourceVolume, res.Secrets, res.SecretsRead)
 		}
-		nodeID := awscol.WorkloadNodeID(prodAccount, cfg.AWSRegion, res.InstanceID)
 		if err := store.SetWorkloadPackages(ctx, nodeID, res.Packages); err != nil {
 			return err
 		}
@@ -100,6 +101,9 @@ func runScanWorkloadAWS(cmd *cobra.Command, args []string) error {
 		fmt.Printf("%s: %d package identifiers\n", label, len(res.Packages))
 		if len(res.Filesystems) > 0 {
 			fmt.Printf("%s: %d shared filesystems\n", label, len(res.Filesystems))
+		}
+		if err := storeSecrets(ctx, store, label, nodeID, workload.SecretSourceVolume, res.Secrets, res.SecretsRead); err != nil {
+			return err
 		}
 		wrote++
 		return nil

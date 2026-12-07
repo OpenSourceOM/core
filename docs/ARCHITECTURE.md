@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Architecture
 
-> **Status:** Phase 3 has shipped. The collector plugin SDK, Helm, the embedded rule pack, and cloud audit context from CloudTrail, Activity Log, and Admin Activity logs are in the tree, alongside Phase 2 CSPM rules, blast radius, Kubernetes ingest, and exports. Phase 4's ordered path has shipped: `om scan workload` inventories Linux root volumes, boot images, container layers, function bundles, and shared filesystems. Phase 5 (secret and malware findings on that storage) is open. Further rule packs and gaps in those readers stay open beside the phases.
+> **Status:** Phase 3 has shipped. The collector plugin SDK, Helm, the embedded rule pack, and cloud audit context from CloudTrail, Activity Log, and Admin Activity logs are in the tree, alongside Phase 2 CSPM rules, blast radius, Kubernetes ingest, and exports. Phase 4's ordered path has shipped: `om scan workload` inventories Linux root volumes, boot images, container layers, function bundles, and shared filesystems, and records a secret finding (kind and path only) on that storage. Malware findings stay open. Further rule packs and gaps in those readers stay open beside the phases.
 
 ## Overview
 
@@ -95,7 +95,7 @@ Phase 4's ordered path has shipped. It writes `packages` (CPE 2.3 names and pack
 
 `om scan workload fs aws`, `om scan workload fs azure`, and `om scan workload fs gcp` read EFS, Azure Files, and Filestore. The root-volume and boot-image scans record those mounts from fstab and systemd units. The filesystem scan runs as root on a worker that can already reach the filesystem and adds package identifiers to the workloads that list it. It does not create a mount target, a private endpoint, or a VPC authorization. See [ADR 012](./adr/012-shared-filesystem-packages.md).
 
-Phase 5 adds a finding for a secret pattern or a malware signature on storage that Phase 4 reader already opened. The finding stores the kind and the path. Object bodies and database rows are in neither phase.
+Phase 5 adds a finding for a secret pattern or a malware signature on storage that Phase 4 reader already opened. The finding stores the kind and the path. A private key, an AWS access key, a GCP service account, or an Azure storage key found by `om scan workload` is a `secret` finding on that workload. Malware signatures are still open. Object bodies and database rows are in neither phase. See [ADR 013](./adr/013-workload-secrets.md).
 
 Issue links are on the [roadmap](./ROADMAP.md). Phase 4 is [#102](https://github.com/OpenSourceOM/core/issues/102) through [#106](https://github.com/OpenSourceOM/core/issues/106). Phase 5 is [#107](https://github.com/OpenSourceOM/core/issues/107) and [#108](https://github.com/OpenSourceOM/core/issues/108). Gaps in the readers that shipped are listed alongside the phases.
 

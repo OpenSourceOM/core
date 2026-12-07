@@ -48,6 +48,8 @@ type ImageResult struct {
 	Name        string
 	Packages    []string
 	Filesystems []string
+	Secrets     []workload.Secret
+	SecretsRead bool
 	Skipped     string
 	Instances   []ImageInstance
 }
@@ -298,15 +300,17 @@ func (s *Scanner) scanImage(ctx context.Context, item bootImage, instances []ec2
 	}
 	defer func() { s.note(unmount()) }()
 
-	pkgs, err := s.Walk(root)
+	read, err := workload.ReadMounted(root, s.Walk, s.Secrets)
 	if err != nil {
-		if reason, ok := skipReason(err); ok {
-			res.Skipped = reason
-			return res, nil
-		}
 		return ImageResult{}, fmt.Errorf("%s: %w", id, err)
 	}
-	res.Packages = pkgs
+	res.Secrets = read.Secrets
+	res.SecretsRead = read.SecretsRead
+	if read.Skipped != "" {
+		res.Skipped = read.Skipped
+		return res, nil
+	}
+	res.Packages = read.Packages
 	res.Filesystems = workload.ReadFilesystems(s.Filesystems, root)
 	return res, nil
 }

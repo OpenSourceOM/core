@@ -222,33 +222,33 @@ func parseGS(raw string) (string, string, bool) {
 
 // ReadObject downloads a Cloud Functions source object and walks it.
 // The object bytes are deleted after the walk.
-func ReadObject(ctx context.Context, bucket, object string) ([]string, error) {
+func ReadObject(ctx context.Context, bucket, object string) (workload.Contents, error) {
 	client, err := storage.NewClient(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("read function source: %w", err)
+		return workload.Contents{}, fmt.Errorf("read function source: %w", err)
 	}
 	defer client.Close()
 	reader, err := client.Bucket(bucket).Object(object).NewReader(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("read function source: %w", err)
+		return workload.Contents{}, fmt.Errorf("read function source: %w", err)
 	}
 	defer reader.Close()
 	file, err := os.CreateTemp("", "om-bundle-")
 	if err != nil {
-		return nil, err
+		return workload.Contents{}, err
 	}
 	name := file.Name()
 	defer os.Remove(name)
 	n, err := io.Copy(file, io.LimitReader(reader, workload.MaxBundleBytes()+1))
 	closeErr := file.Close()
 	if err != nil {
-		return nil, fmt.Errorf("read function source: %w", err)
+		return workload.Contents{}, fmt.Errorf("read function source: %w", err)
 	}
 	if closeErr != nil {
-		return nil, closeErr
+		return workload.Contents{}, closeErr
 	}
 	if n > workload.MaxBundleBytes() {
-		return nil, fmt.Errorf("deployment package is larger than %d bytes", workload.MaxBundleBytes())
+		return workload.Contents{}, fmt.Errorf("deployment package is larger than %d bytes", workload.MaxBundleBytes())
 	}
-	return workload.WalkZip(name)
+	return workload.ReadZip(name)
 }

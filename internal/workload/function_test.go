@@ -33,8 +33,8 @@ func TestScanFunctionsOmitsPackageURL(t *testing.T) {
 		AccountID:  "1",
 		Provider:   "aws",
 	}}}, FunctionReaders{
-		Zip: func(context.Context, string) ([]string, error) {
-			return []string{"pkg:npm/lodash@4.17.21", "cpe:2.3:a:lodash:lodash:4.17.21:*:*:*:*:*:*:*"}, nil
+		Zip: func(context.Context, string) (Contents, error) {
+			return Contents{Packages: []string{"pkg:npm/lodash@4.17.21", "cpe:2.3:a:lodash:lodash:4.17.21:*:*:*:*:*:*:*"}}, nil
 		},
 	}, nil)
 	if err != nil {
@@ -65,8 +65,8 @@ func TestScanFunctionsSkipLeavesPackagesUnset(t *testing.T) {
 		NodeID: "aws:1:us-east-1:workload:function/empty",
 		URL:    "https://example.invalid/empty.zip",
 	}}}, FunctionReaders{
-		Zip: func(context.Context, string) ([]string, error) {
-			return nil, ErrNoPackages
+		Zip: func(context.Context, string) (Contents, error) {
+			return Contents{}, ErrNoPackages
 		},
 	}, nil)
 	if err != nil {
@@ -86,12 +86,12 @@ func TestScanFunctionsImageDoesNotDownloadZip(t *testing.T) {
 		Image: "123.dkr.ecr.us-east-1.amazonaws.com/app:v1",
 		URL:   "",
 	}}}, FunctionReaders{
-		Zip: func(context.Context, string) ([]string, error) {
+		Zip: func(context.Context, string) (Contents, error) {
 			t.Fatal("zip reader was called for an image function")
-			return nil, nil
+			return Contents{}, nil
 		},
-		Image: func(context.Context, string) ([]string, error) {
-			return []string{"pkg:deb/debian/bash@5.2"}, nil
+		Image: func(context.Context, string) (Contents, error) {
+			return Contents{Packages: []string{"pkg:deb/debian/bash@5.2"}}, nil
 		},
 	}, nil)
 	if err != nil {
@@ -99,6 +99,34 @@ func TestScanFunctionsImageDoesNotDownloadZip(t *testing.T) {
 	}
 	if results[0].Node.Properties["image"] != "123.dkr.ecr.us-east-1.amazonaws.com/app:v1" {
 		t.Fatalf("properties = %#v", results[0].Node.Properties)
+	}
+}
+
+func TestScanFunctionsSecretOmitsValue(t *testing.T) {
+	results, err := ScanFunctions(context.Background(), fakeFunctions{items: []Function{{
+		Name:   "keyed",
+		NodeID: "aws:1:us-east-1:workload:function/keyed",
+		URL:    "https://example.invalid/keyed.zip",
+	}}}, FunctionReaders{
+		Zip: func(context.Context, string) (Contents, error) {
+			return Contents{Secrets: []Secret{{Kind: SecretPrivateKey, Path: "id_rsa"}}}, nil
+		},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !results[0].SecretsRead || results[0].Skipped != string(ErrNoPackages) {
+		t.Fatalf("result = %+v", results[0])
+	}
+	raw, err := json.Marshal(results[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "BEGIN") || strings.Contains(string(raw), sampleAWS) {
+		t.Fatalf("result stored secret material: %s", raw)
+	}
+	if _, ok := results[0].Node.Properties["packages"]; ok {
+		t.Fatalf("secret-only read wrote packages: %#v", results[0].Node.Properties)
 	}
 }
 

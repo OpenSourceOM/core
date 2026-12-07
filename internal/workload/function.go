@@ -36,17 +36,20 @@ type FunctionSource interface {
 
 // FunctionReaders open a bundle. Each field is used only for that source.
 type FunctionReaders struct {
-	Zip    func(ctx context.Context, rawURL string) ([]string, error)
-	Image  func(ctx context.Context, ref string) ([]string, error)
-	Object func(ctx context.Context, bucket, object string) ([]string, error)
+	Zip    func(ctx context.Context, rawURL string) (Contents, error)
+	Image  func(ctx context.Context, ref string) (Contents, error)
+	Object func(ctx context.Context, bucket, object string) (Contents, error)
 }
 
 // FunctionResult is one function after its bundle is deleted.
 // A skip leaves packages already stored on the node unchanged.
+// SecretsRead is false when the bundle was not read.
 type FunctionResult struct {
-	Node    graph.Node
-	Label   string
-	Skipped string
+	Node        graph.Node
+	Label       string
+	Skipped     string
+	Secrets     []Secret
+	SecretsRead bool
 }
 
 // ScanFunctions reads each function once. only limits the scan to those names.
@@ -109,7 +112,7 @@ func readFunction(ctx context.Context, item Function, readers FunctionReaders) (
 		result.Skipped = item.Skip
 		return result, nil
 	}
-	packages, err := readFunctionPackages(ctx, item, readers)
+	contents, err := readFunctionContents(ctx, item, readers)
 	if err != nil {
 		if reason, ok := Reason(err); ok {
 			result.Skipped = reason
@@ -117,29 +120,35 @@ func readFunction(ctx context.Context, item Function, readers FunctionReaders) (
 		}
 		return result, fmt.Errorf("%s: %w", label, err)
 	}
-	result.Node = functionNode(item, packages)
+	result.Secrets = contents.Secrets
+	result.SecretsRead = true
+	if len(contents.Packages) == 0 {
+		result.Skipped = string(ErrNoPackages)
+		return result, nil
+	}
+	result.Node = functionNode(item, contents.Packages)
 	return result, nil
 }
 
-func readFunctionPackages(ctx context.Context, item Function, readers FunctionReaders) ([]string, error) {
+func readFunctionContents(ctx context.Context, item Function, readers FunctionReaders) (Contents, error) {
 	switch {
 	case item.Image != "" && item.URL == "" && item.Bucket == "":
 		if readers.Image == nil {
-			return nil, fmt.Errorf("function scan cannot read an image")
+			return Contents{}, fmt.Errorf("function scan cannot read an image")
 		}
 		return readers.Image(ctx, item.Image)
 	case item.URL != "":
 		if readers.Zip == nil {
-			return nil, fmt.Errorf("function scan cannot read a deployment package")
+			return Contents{}, fmt.Errorf("function scan cannot read a deployment package")
 		}
 		return readers.Zip(ctx, item.URL)
 	case item.Bucket != "" && item.Object != "":
 		if readers.Object == nil {
-			return nil, fmt.Errorf("function scan cannot read source")
+			return Contents{}, fmt.Errorf("function scan cannot read source")
 		}
 		return readers.Object(ctx, item.Bucket, item.Object)
 	default:
-		return nil, Skip("no deployment package")
+		return Contents{}, Skip("no deployment package")
 	}
 }
 

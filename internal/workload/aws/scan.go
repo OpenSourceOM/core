@@ -74,6 +74,8 @@ type Result struct {
 	Name        string
 	Packages    []string
 	Filesystems []string
+	Secrets     []workload.Secret
+	SecretsRead bool
 	Skipped     string
 }
 
@@ -93,6 +95,7 @@ type Scanner struct {
 	Poll        time.Duration
 	Mount       func(ctx context.Context, volumeID string) (root string, cleanup func() error, err error)
 	Walk        func(root string) ([]string, error)
+	Secrets     func(root string) ([]workload.Secret, error)
 	Filesystems func(root string) []string
 	OnStart     func(instanceID, name string)
 
@@ -283,15 +286,17 @@ func (s *Scanner) scanInstance(ctx context.Context, inst, worker ec2types.Instan
 	}
 	defer func() { s.note(unmount()) }()
 
-	pkgs, err := s.Walk(root)
+	read, err := workload.ReadMounted(root, s.Walk, s.Secrets)
 	if err != nil {
-		if reason, ok := skipReason(err); ok {
-			res.Skipped = reason
-			return res, nil
-		}
 		return Result{}, fmt.Errorf("%s: %w", id, err)
 	}
-	res.Packages = pkgs
+	res.Secrets = read.Secrets
+	res.SecretsRead = read.SecretsRead
+	if read.Skipped != "" {
+		res.Skipped = read.Skipped
+		return res, nil
+	}
+	res.Packages = read.Packages
 	res.Filesystems = workload.ReadFilesystems(s.Filesystems, root)
 	return res, nil
 }

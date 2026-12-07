@@ -278,6 +278,38 @@ func deleteAbsentInventory(ctx context.Context, tx pgx.Tx, scopes []Scope, batch
 	return nil
 }
 
+// ReplaceSecretFindings writes secret findings for one workload and source
+// and deletes secret findings for that pair that this read did not return.
+// The secret value is not stored. An API scan does not delete these rows.
+func (s *Store) ReplaceSecretFindings(ctx context.Context, workloadID, source string, batch Batch) error {
+	if workloadID == "" || source == "" {
+		return fmt.Errorf("secret findings need a workload and a source")
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if err := upsertBatch(ctx, tx, batch); err != nil {
+		return err
+	}
+	keep := make([]string, len(batch.Nodes))
+	for i, node := range batch.Nodes {
+		keep[i] = node.ID
+	}
+	if _, err := tx.Exec(ctx, `
+		DELETE FROM nodes
+		WHERE type = $1
+		  AND properties->>'finding_type' = $2
+		  AND properties->>'affected_resource' = $3
+		  AND properties->>'secret_source' = $4
+		  AND NOT (id = ANY($5::text[]))
+	`, NodeFinding, FindingTypeSecret, workloadID, source, keep); err != nil {
+		return fmt.Errorf("delete stale secret findings: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
 // DeleteStaleRuleFindings removes CSPM and attack-path findings for ruleID
 // whose ids are not in keepIDs. Findings from other rules and from CVE
 // enrichment are left alone.
