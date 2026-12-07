@@ -4,6 +4,44 @@ entries:
   - annotations:
       artifacthub.io/category: security
       artifacthub.io/changes: |
+        - kind: changed
+          description: Publish the Artifact Hub repository ID so the chart repository can be verified.
+      artifacthub.io/license: Apache-2.0
+      artifacthub.io/links: |
+        - name: source
+          url: https://github.com/OpenSourceOM/core
+        - name: support
+          url: https://github.com/OpenSourceOM/core/issues
+        - name: docs
+          url: https://opensourceom.org/docs/kubernetes/
+    apiVersion: v2
+    appVersion: 0.7.0
+    created: "2026-12-07T13:37:01.648043209Z"
+    description: Self-hosted OpenSourceOM Core API, optional Postgres, and optional
+      scheduled collectors
+    digest: 3bf4d86a55aa01aaf23096fffd4c95199acc602a0c0b68b17d7bb59869038110
+    home: https://opensourceom.org
+    icon: https://opensourceom.org/favicon.svg
+    keywords:
+    - security
+    - cloud-security
+    - cspm
+    - self-hosted
+    - kubernetes
+    maintainers:
+    - email: contact@opensourceom.org
+      name: OpenSourceOM
+      url: https://opensourceom.org
+    name: opensourceom
+    sources:
+    - https://github.com/OpenSourceOM/core
+    type: application
+    urls:
+    - https://github.com/OpenSourceOM/core/releases/download/opensourceom-0.7.1/opensourceom-0.7.1.tgz
+    version: 0.7.1
+  - annotations:
+      artifacthub.io/category: security
+      artifacthub.io/changes: |
         - kind: added
           description: Self-hosted API, optional Postgres, and optional scheduled AWS, Azure, GCP, and Kubernetes collectors.
       artifacthub.io/license: Apache-2.0
@@ -39,4 +77,4 @@ entries:
     urls:
     - https://github.com/OpenSourceOM/core/releases/download/opensourceom-0.7.0/opensourceom-0.7.0.tgz
     version: 0.7.0
-generated: "2026-12-04T21:37:55.60478738Z"
+generated: "2026-12-07T13:37:01.648052463Z"
