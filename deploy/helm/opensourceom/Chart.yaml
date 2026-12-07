@@ -4,7 +4,7 @@ apiVersion: v2
 name: opensourceom
 description: Self-hosted OpenSourceOM Core API, optional Postgres, and optional scheduled collectors
 type: application
-version: 0.7.0
+version: 0.7.1
 appVersion: "0.7.0"
 home: https://opensourceom.org
 icon: https://opensourceom.org/favicon.svg
@@ -31,5 +31,5 @@ annotations:
     - name: docs
       url: https://opensourceom.org/docs/kubernetes/
   artifacthub.io/changes: |
-    - kind: added
-      description: Self-hosted API, optional Postgres, and optional scheduled AWS, Azure, GCP, and Kubernetes collectors.
+    - kind: changed
+      description: Publish the Artifact Hub repository ID so the chart repository can be verified.
